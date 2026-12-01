@@ -18,6 +18,21 @@ export { SONGS, STINGERS };
 const LOOKAHEAD = 0.14;
 const WORLD_OFF_GAIN = 0.16;
 const WORLD_OFF_CUT = 420;
+// Mastering trims (2.5.1). The songs were mixed hot and drove the glue compressor into pumping; this brings the
+// music down under the engines and effects without touching the player's MUSIC setting.
+const MUSIC_TRIM = 0.7;
+
+// Linear up to the knee, then a tanh shoulder that never passes CEIL: a last-resort safety after the limiter.
+function softClipCurve(knee = 0.72, ceil = 0.95, n = 4096) {
+  const c = new Float32Array(n);
+  const room = ceil - knee;
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    const a = Math.abs(x);
+    c[i] = Math.sign(x) * (a <= knee ? a : knee + room * Math.tanh((a - knee) / room));
+  }
+  return c;
+}
 
 // Driver voices: pitch, formant scale, syllable length and colour.
 const VOICES = {
@@ -81,20 +96,27 @@ export class Audio {
       return n;
     };
 
+    // Master bus (mastering pass, 2.5.1): glue compressor -> peak limiter -> output trim -> soft-clip safety.
+    // The limiter is a fast, hard-knee compressor a few dB under full scale; the trim leaves headroom; and the last
+    // stage is a transparent-until-it-isn't soft clipper, so whatever slips past the limiter's attack rounds off at
+    // about -0.5 dBFS instead of hard clipping on the player's speakers.
     this.limiter = ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -2;
+    this.limiter.threshold.value = -4;
     this.limiter.knee.value = 0;
     this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.002;
-    this.limiter.release.value = 0.12;
+    this.limiter.attack.value = 0.001;
+    this.limiter.release.value = 0.1;
     this.glue = ctx.createDynamicsCompressor();
     this.glue.threshold.value = -16;
     this.glue.knee.value = 8;
     this.glue.ratio.value = 2.5;
     this.glue.attack.value = 0.01;
     this.glue.release.value = 0.2;
-    this.master = g(0.95);
-    this.glue.connect(this.limiter).connect(this.master).connect(ctx.destination);
+    this.master = g(0.9);
+    const safety = ctx.createWaveShaper();
+    safety.curve = softClipCurve();
+    safety.oversample = '2x';
+    this.glue.connect(this.limiter).connect(this.master).connect(safety).connect(ctx.destination);
 
     // Music bus.
     this.musicIn = g(1);
@@ -108,7 +130,8 @@ export class Audio {
     musicHP.type = 'highpass';
     musicHP.frequency.value = 36;
     musicHP.Q.value = 0.7;
-    this.musicIn.connect(musicHP).connect(this.musicFilter).connect(this.music).connect(this.glue);
+    // MUSIC_TRIM sits after the player's volume, so the songs leave room for the engines, effects and announcer.
+    this.musicIn.connect(musicHP).connect(this.musicFilter).connect(this.music).connect(g(MUSIC_TRIM)).connect(this.glue);
 
     // Long reverb for the music.
     this.verbIn = g(1);

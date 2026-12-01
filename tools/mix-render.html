@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- Offline render of a scripted race scene (music + engines + effects + announcer) through the full game mix, for
+     checking the master bus by ear and by meter. Driven by tools/render-mix.mjs. -->
+<meta charset="utf-8" />
+<title>RETRO SHIFT mix render</title>
+<base href="/" />
+<script type="module">
+  import { Audio } from './js/core/audio.js';
+  import { RED, BLUE, BOTH } from './js/world/shift.js';
+
+  const SR = 44100;
+  function toWav(buf) {
+    const ch = buf.numberOfChannels;
+    const n = buf.length;
+    const out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+    const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVEfmt ');
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+    out.setUint32(24, SR, true); out.setUint32(28, SR * ch * 2, true); out.setUint16(32, ch * 2, true);
+    out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * ch * 2, true);
+    const data = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+    let o = 44;
+    let over = 0;
+    for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) {
+      const v = data[c][i];
+      if (Math.abs(v) > 1) over++;
+      out.setInt16(o, Math.max(-1, Math.min(1, v)) * 32767, true);
+      o += 2;
+    }
+    const bytes = new Uint8Array(out.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { wav: btoa(bin), over };
+  }
+
+  // parts: which sources to include ('music', 'engine', 'sfx', 'voice'), so each can be metered on its own.
+  window.renderScene = async (course = 'core', seconds = 30, parts = ['music', 'engine', 'sfx', 'voice'], vol = { music: 0.55, sfx: 0.8 }) => {
+    const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
+    Object.defineProperty(ctx, 'state', { get: () => 'running' });
+    const a = new Audio();
+    a.musicVolume = vol.music;
+    a.sfxVolume = vol.sfx;
+    a.build(ctx);
+    a.clock = 0;
+    a.loadVoice();
+    await new Promise((r) => setTimeout(r, 1500));
+    const has = (p) => parts.includes(p);
+    if (has('music')) a.playCourse(course);
+    const ev = [];
+    const at = (t, f) => ev.push([t, f]);
+    if (has('voice')) {
+      at(0.5, () => a.announce('ready'));
+      at(2, () => a.announce('three'));
+      at(3, () => a.announce('two'));
+      at(4, () => a.announce('one'));
+      at(5, () => a.announce('go'));
+      at(14, () => a.announce('lap2', 0.25));
+      at(19, () => a.announce('perfect', 0.05, 0.9, true));
+      at(24, () => a.announce('final', 0.25));
+    }
+    if (has('sfx')) {
+      for (let t = 7; t < seconds - 2; t += 2.1) at(t, () => a.play('shift', [RED, BLUE, BOTH][Math.floor(t) % 3]));
+      at(9, () => a.play('turbo'));
+      at(11, () => a.play('wall'));
+      at(12.5, () => a.play('whoosh'));
+      at(14, () => a.play('lap'));
+      at(16, () => a.play('chain', 3));
+      at(19, () => a.play('perfect'));
+      at(21, () => a.play('wreck'));
+      at(22.5, () => a.play('land', 10));
+      at(24, () => a.play('finalLap'));
+    } else {
+      at(14, () => a.setLap(2));
+      at(24, () => a.setFinalLap(true, false));
+    }
+    if (has('music')) for (let t = 7; t < seconds - 2; t += 2.1) at(t, () => a.setMode([RED, BLUE, BOTH][Math.floor(t) % 3]));
+    const rivals = [];
+    const chunk = 0.05;
+    let next = 0;
+    ev.sort((x, y) => x[0] - y[0]);
+    if (a.song) a.schedule(a.song, chunk + 0.2);
+    for (let t = chunk; t < seconds; t += chunk) {
+      ctx.suspend(t).then(() => {
+        a.clock = t;
+        while (next < ev.length && ev[next][0] <= t + 1e-6) ev[next++][1]();
+        if (has('engine') && t > 1) {
+          const sp = Math.min(1, Math.max(0, (t - 5) / 6));
+          const boost = (t > 9 && t < 11) || (t > 20 && t < 21.5);
+          a.playerEngine(sp * 55, 55, t > 5 ? 1 : 0.2, boost, (t > 16 && t < 18) ? 0.6 : 0, true);
+          if (!rivals.length) for (let i = 0; i < 3; i++) rivals.push(a.createEngine(0.8 + i * 0.09));
+          rivals.forEach((e, i) => a.updateEngine(e, sp * 0.95, 1, 0, 0, 0.35 - i * 0.1));
+        }
+        if (a.song) a.schedule(a.song, t + chunk + 0.2);
+        ctx.resume();
+      });
+    }
+    const buf = await ctx.startRendering();
+    return toWav(buf);
+  };
+  window.ready = true;
+</script>
