@@ -9,6 +9,8 @@
 // Pieces carry a mask of the lenses they are solid in. Looking through a single lens wears you out (the matinee's
 // "winking wears you out"), so RED and BLUE drain SHIFT energy and BOTH recharges it.
 
+import { HEFT } from '../vehicles/heft.js';
+
 export const BOTH = 1;
 export const RED = 2;
 export const BLUE = 4;
@@ -67,7 +69,8 @@ export const SHIFT = {
 // slower. RED is raw speed with a loose back end; BLUE is grip, and drifts charge their turbo faster. Holding a
 // single lens drains SHIFT, so the race is choosing when to spend it.
 export const LENS = {
-  [BOTH]: { top: 0.95, accel: 1, grip: 1, drift: 1 },
+  // (BOTH's top is HEFT.bothTop, the Dec 6 weight pass: the cruising car sits further under the Blade and a boost)
+  [BOTH]: { top: HEFT.bothTop, accel: 1, grip: 1, drift: 1 },
   [RED]: { top: 1.1, accel: 1.15, grip: 0.82, drift: 1 },
   [BLUE]: { top: 1.0, accel: 1, grip: 1.35, drift: 1.6 },
 };
