@@ -6,7 +6,7 @@ import { TrackWorld } from '../world/track.js';
 import { Racer, CARS } from '../vehicles/racer.js';
 import { SKIM } from '../vehicles/forms.js';
 import { RaceAI } from '../vehicles/ai.js';
-import { ChaseCamera } from './camera.js';
+import { ChaseCamera, CAM_BOOM } from './camera.js';
 import { Environment } from './env.js';
 import { BOTH, RED, BLUE, SHIFT, solidIn, MODE_NAME } from '../world/shift.js';
 import { clamp, rand, storage } from '../core/util.js';
@@ -625,30 +625,78 @@ export class Race {
     }
   }
 
-  // A chase camera pushed back into a wall that's solid in your lens (pinned against it, turned round on it) sees
-  // nothing but that wall's colour. Pull the view in toward the car until it's out of the block again. The spring's
-  // own position is left alone, so the camera eases back out as soon as there's room.
-  unclip(cam, pl) {
-    if (cam.cinematic || cam.mob || cam.fold || !pl.alive) return;
-    const c = cam.camera.position;
-    const hit = (pt) => {
-      for (const o of this.world.obstacles) {
-        if (!o.root || !o.w || o.broken || !o.root.visible || !solidIn(o.mask, pl.mode)) continue;
-        if (o.root.getWorldPosition(_unclipW).distanceToSquared(pt) > 900) continue;
-        o.root.worldToLocal(_a.copy(pt));
-        const m = 0.35;
-        if (Math.abs(_a.x) < o.w + m && Math.abs(_a.z) < o.len + m && Math.abs(_a.y) < o.h / 2 + m) return true;
-      }
-      return false;
-    };
-    if (!hit(c)) return;
-    const from = _unclipFrom.copy(c);
-    const to = _unclipTo.copy(pl.pos);
-    to.y += 1.3 * (pl.scale || 1);
-    for (let k = 1; k <= 8; k++) {
-      c.lerpVectors(from, to, k / 8);
-      if (!hit(c)) return;
+  // The camera's boom (camera.js CAM_BOOM): anything solid in your lens between the car and the camera (a tower on the inside
+  // of a sharp bend, a wall you're pinned against, a block you were turned round on) pulls the camera in to just this
+  // side of it, at once, so you never end up looking at the inside of a building. Once the way is clear it lets back
+  // out gently. (Before, only a camera already inside a block was pulled in, and towers weren't looked at at all.)
+  unclip(cam, pl, dt = 0) {
+    if (!CAM_BOOM.on || cam.cinematic || cam.mob || cam.fold || !pl.alive || this.world.curved) {
+      cam.boom = 1;
+      return;
     }
+    const C = CAM_BOOM;
+    const c = cam.camera.position;
+    const from = _unclipFrom.copy(pl.pos);
+    from.y += 1.3 * (pl.scale || 1);
+    const to = _unclipTo.copy(c);
+    const len = from.distanceTo(to);
+    if (len < 0.5) return;
+    let tMin = 1;
+    const mode = pl.mode;
+    // towers and filled walls (layers.js box)
+    for (const b of this.boomSolids(from, to)) {
+      if (!solidIn(b.mask, mode)) continue;
+      const ax = from.x - b.cx, az = from.z - b.cz, bx = to.x - b.cx, bz = to.z - b.cz;
+      const t = segBox(ax * b.cs - az * b.sn, from.y - b.cy, ax * b.sn + az * b.cs, bx * b.cs - bz * b.sn, to.y - b.cy, bx * b.sn + bz * b.cs, b.hw, b.hh, b.hd);
+      if (t < tMin) tMin = t;
+    }
+    // blocks and lens walls on the road
+    for (const o of this.world.obstacles) {
+      if (!o.root || !o.w || o.broken || !o.root.visible || !solidIn(o.mask, mode)) continue;
+      if (o.root.getWorldPosition(_unclipW).distanceToSquared(from) > 900) continue;
+      const A = o.root.worldToLocal(_a.copy(from));
+      const B = o.root.worldToLocal(_unclipW.copy(to));
+      const t = segBox(A.x, A.y, A.z, B.x, B.y, B.z, o.w, o.h / 2, o.len);
+      if (t < tMin) tMin = t;
+    }
+    const want = tMin >= 1 ? 1 : Math.max(C.min, tMin - C.pad / len);
+    const prev = cam.boom ?? 1;
+    cam.boom = want < prev ? want : Math.min(want, prev + C.out * dt);
+    if (cam.boom >= 0.999) return;
+    c.lerpVectors(from, to, cam.boom);
+    // (re-aimed from where it now is, so the car stays put on screen)
+    cam.camera.lookAt(cam.look);
+    if (cam.roll) cam.camera.rotateZ(cam.roll);
+  }
+  // The filled boxes near a camera boom, from a coarse grid built once a course.
+  boomSolids(a, b) {
+    const L = this.world.layers;
+    const S = L?.solids;
+    if (!S?.length) return [];
+    const CELL = 32;
+    if (this._boomGrid?.n !== S.length) {
+      const g = new Map();
+      for (const s of S) {
+        const r = Math.hypot(s.hw, s.hd);
+        for (let x = Math.floor((s.cx - r) / CELL); x <= Math.floor((s.cx + r) / CELL); x++)
+          for (let z = Math.floor((s.cz - r) / CELL); z <= Math.floor((s.cz + r) / CELL); z++) {
+            const k = x * 73856 + z;
+            let l = g.get(k);
+            if (!l) g.set(k, (l = []));
+            l.push(s);
+          }
+      }
+      this._boomGrid = { n: S.length, g };
+    }
+    const g = this._boomGrid.g;
+    const out = (this._boomOut ||= []);
+    out.length = 0;
+    for (let x = Math.floor(Math.min(a.x, b.x) / CELL); x <= Math.floor(Math.max(a.x, b.x) / CELL); x++)
+      for (let z = Math.floor(Math.min(a.z, b.z) / CELL); z <= Math.floor(Math.max(a.z, b.z) / CELL); z++) {
+        const l = g.get(x * 73856 + z);
+        if (l) for (const s of l) if (!out.includes(s)) out.push(s);
+      }
+    return out;
   }
 
   // A respawned car traces its lines back in over half a second; its hull fills in once the frame is mostly there.
@@ -1053,7 +1101,7 @@ export class Race {
         cam.snap(pl);
       }
       cam.update(dt, pl, this.world, C[k].look);
-      this.unclip(cam, pl);
+      this.unclip(cam, pl, dt);
     });
     this.dtLast = dt;
     this.feel.update(dt);
@@ -1726,3 +1774,26 @@ export class Race {
   }
 }
 
+// Where a segment from a to b first enters a box (half sizes hx, hy, hz, centred on the origin), as a share of the
+// way along it; Infinity if it never does, or if it starts inside (the car's own spot: nothing to pull in from).
+function segBox(ax, ay, az, bx, by, bz, hx, hy, hz) {
+  if (Math.abs(ax) < hx && Math.abs(ay) < hy && Math.abs(az) < hz) return Infinity;
+  let t0 = 0;
+  let t1 = 1;
+  const d = [bx - ax, by - ay, bz - az];
+  const o = [ax, ay, az];
+  const h = [hx, hy, hz];
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]) < 1e-9) {
+      if (Math.abs(o[k]) >= h[k]) return Infinity;
+      continue;
+    }
+    let u = (-h[k] - o[k]) / d[k];
+    let v = (h[k] - o[k]) / d[k];
+    if (u > v) [u, v] = [v, u];
+    if (u > t0) t0 = u;
+    if (v < t1) t1 = v;
+    if (t0 > t1) return Infinity;
+  }
+  return t0;
+}

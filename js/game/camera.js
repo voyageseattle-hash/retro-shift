@@ -6,6 +6,15 @@ const _l = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
+// The boom (race.js unclip): anything solid in your lens between the car and the camera (towers, walls, blocks) pulls
+// the camera in to just this side of it, at once, then lets it back out slowly once the way is clear.
+export const CAM_BOOM = {
+  on: true,
+  pad: 0.6, // metres kept clear of a face
+  min: 0.15, // never closer than this share of the normal distance
+  out: 3, // ease back out, per second
+};
+
 // Spring-follow chase camera with speed FOV, look-back, trauma shake, kicks, FOV punches
 // and cinematic modes.
 export class ChaseCamera {
@@ -97,7 +106,11 @@ export class ChaseCamera {
     // Follow a blend of facing and travel direction so drifts stay framed.
     const hs = Math.hypot(v.vel.x, v.vel.z);
     let target = v.yaw;
-    if (hs > 6 && v.speed > 0) {
+    if (v.spinTime > 0) {
+      // a crash spin turns the car under the camera, not the camera: it holds the way you're sliding, so the view
+      // doesn't whip round with the car and leave you facing a wall
+      target = hs > 4 ? Math.atan2(v.vel.x, v.vel.z) : this.heading;
+    } else if (hs > 6 && v.speed > 0) {
       const velHeading = Math.atan2(v.vel.x, v.vel.z);
       const w = v.drift.active ? 0.55 : 0.25;
       target = v.yaw + wrapTo(velHeading - v.yaw) * w;
