@@ -7,6 +7,7 @@ import { clamp, wrapAngle, rand } from '../core/util.js';
 import { BOTH, RED, BLUE, MODES, solidIn, SHIFT } from '../world/shift.js';
 import { FORMS } from './forms.js';
 import { offPage } from '../game/popup.js';
+import { hazardsNear } from '../game/roadhazards.js';
 
 export class RaceAI {
   constructor(racer, world, skill = 0.8) {
@@ -127,6 +128,7 @@ export class RaceAI {
     for (const o of r.session?.police?.near(P, pi, n) || []) obs.push(o);
     for (const o of r.session?.tower?.near(P, pi, n) || []) obs.push(o); // DROP TOWER's marbles
     for (const o of r.session?.pinball?.near(P, pi, n) || []) obs.push(o);
+    for (const o of hazardsNear(w, P, pi, n)) obs.push(o); // a GLITCH on the road (game/roadhazards.js)
     // For each world, the best single lane through everything solid in it.
     const LANES = [-0.65, -0.35, 0, 0.35, 0.65].map((f) => f * P.halfW);
     // Obstacles inside the reaction distance can't be dodged by a lane change any more, so they are checked
