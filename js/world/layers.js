@@ -38,6 +38,7 @@ export class Layers {
     this.group = new THREE.Group();
     this.level = new Map(); // mask -> current solidity 0..1
     this.signs = []; // { mat, hideIn }: a board that goes with its colour's world
+    this.solids = []; // filled boxes, for the camera (box())
     this.waveAt = null; // where a shift wave starts (the viewer's car); no wave without it
     this.wave = null;
     // The Escher room (rooms.js) draws each stair on its own wall, so pieces are batched by the cell they're in as well
@@ -144,6 +145,8 @@ export class Layers {
     }
     const E = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
     for (const [a, b] of E) this.line(mask, P[a], P[b], color);
+    // a filled box hides what's behind it (towers, walls): the chase camera's boom keeps out of them (race.js boom)
+    if (fill && this.region < 0) this.solids.push({ mask, cx, cy, cz, hw: w / 2, hh: h / 2, hd: d / 2, cs, sn });
     if (fill) {
       for (const f of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) this.fillQuad(mask, P[f[0]], P[f[1]], P[f[2]], P[f[3]]);
     }
