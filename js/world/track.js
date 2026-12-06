@@ -885,6 +885,16 @@ export class TrackWorld {
       const n = s.n ?? 3;
       for (let k = 0; k < n; k++) this.addShard({ ...s, at: s.at + k * (s.gap ?? 0.006) });
     }
+    // SKY SHARDS: an arc of shards over the road, out of reach on the wheels. A LIFT hover gets the low ends, a LIFT
+    // jump at the right moment gets the lot (and a turbo for it: race.js). def.sky [{ at, lat, len (m) }]
+    this.skyLines = [];
+    for (const [line, s] of (def.sky || []).entries()) {
+      const path = this.pathOf(s);
+      const H = [5.5, 8, 10, 8, 5.5];
+      const len = s.len ?? 60;
+      for (let k = 0; k < H.length; k++) this.addShard({ ...s, at: s.at + ((k / (H.length - 1)) * len) / path.length, h: H[k], sky: line });
+      this.skyLines.push({ path, i: path.index(s.at), n: H.length });
+    }
     // and a line of shards wherever the main road goes a long way without any, weaving across it, so there's always
     // some SHIFT ahead (not in an obstacle field or a lens gap, where you have other things to do)
     const m = this.main;
@@ -1080,11 +1090,17 @@ export class TrackWorld {
       path.point(i, lat, 1.4, root.position);
       spot(this, path, i).add(root);
     } else {
-      path.wpoint(i, lat, 1.4, root.position);
+      path.wpoint(i, lat, s.h ?? 1.4, root.position);
       this.group.add(root);
     }
+    // a sky shard is bigger, with a ring round it, so it reads as a thing to go up for
+    if (s.sky != null) {
+      root.scale.setScalar(1.5);
+      const ring = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.TorusGeometry(1.5, 0.08, 4, 18)), mats.wire);
+      root.add(ring);
+    }
     // `at`: where it's picked up, on the flat strip the physics drives (the same place unless the road is bent there)
-    const sh = { path, i, f: path.frac(i), lat, mask, root, taken: 0, y0: root.position.y, at: path.point(i, lat, 1.4, new THREE.Vector3()) };
+    const sh = { path, i, f: path.frac(i), lat, mask, root, taken: 0, y0: root.position.y, at: path.point(i, lat, s.h ?? 1.4, new THREE.Vector3()), sky: s.sky };
     this.shards.push(sh);
     this.animated.push((t, dt) => {
       root.rotation.y = t * 2.2 + i;
