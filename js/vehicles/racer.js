@@ -238,6 +238,7 @@ export class Racer {
     this.hitCd = Math.max(0, (this.hitCd || 0) - dt);
     this.boostTime = Math.max(0, this.boostTime - dt);
     this.spinTime = Math.max(0, this.spinTime - dt);
+    this.slickT = Math.max(0, (this.slickT || 0) - dt); // on a SLICK (game/roadhazards.js)
     this.updateEnergy(dt, session);
 
     let throttle = this.controlLocked || this.empT > 0 ? 0 : ctl.throttle;
@@ -312,7 +313,9 @@ export class Racer {
         }
       }
 
-      const grip = P.grip * lens.grip * (d.active ? 0.3 : 1) * (this.spinTime > 0 ? 0.12 : 1);
+      // (on a SLICK the tyres barely hold: you slide on the line you came in on, and the steering goes soft)
+      const slick = this.slickT > 0;
+      const grip = P.grip * lens.grip * (d.active ? 0.3 : 1) * (this.spinTime > 0 ? 0.12 : 1) * (slick ? 0.16 : 1);
       vR *= Math.exp(-grip * dt);
       this.slip = clamp(Math.abs(vR) / 8 + (d.active ? 0.5 : 0), 0, 1);
 
@@ -322,7 +325,8 @@ export class Racer {
       let target = -steer * P.steer * speedK * highK * (vF < -0.5 ? -1 : 1);
       if (d.active) target = -(d.dir * P.steer * 0.62 + steer * P.steer * 0.42) * speedK;
       if (this.spinTime > 0) target = this.spinDir * 9;
-      this.yawRate = damp(this.yawRate, target, this.spinTime > 0 ? 20 : 11, dt);
+      if (slick && this.spinTime <= 0) target *= 0.75;
+      this.yawRate = damp(this.yawRate, target, this.spinTime > 0 ? 20 : slick ? 3.5 : 11, dt);
 
       this.vel.copy(fwd).multiplyScalar(vF).addScaledVector(right, vR).addScaledVector(n, vN);
       _v2.set(0, -G_SLOPE, 0);

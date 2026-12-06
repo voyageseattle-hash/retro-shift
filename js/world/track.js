@@ -25,6 +25,7 @@ import { layPinball, buildPinball } from './pinball.js';
 import { FORMS } from '../vehicles/forms.js';
 import { Mobius } from './mobius.js';
 import { buildPhosphor } from './phosphor.js';
+import { addHazard } from './roadhazards.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -435,6 +436,7 @@ export class TrackWorld {
     this.obstacles = [];
     this.pads = [];
     this.launchers = [];
+    this.hazards = []; // SLICK, GLITCH, KICKER (roadhazards.js)
     this.shards = [];
     this.buildMain();
     this.buildBranches();
@@ -861,6 +863,7 @@ export class TrackWorld {
       if (o.type === 'slit') addSlit(this, o);
       else this.addObstacle(o);
     }
+    for (const h of def.hazards || []) addHazard(this, h);
     // a pad on a lens road or a form route takes the route's colour (formroutes.js), and a chain is laid along it
     for (const b of def.boosts || []) {
       const rp = b.path && b.mask == null && this.paths.find((p) => p.id === b.path);
@@ -890,7 +893,7 @@ export class TrackWorld {
     const m = this.main;
     const taken = this.shards.filter((s) => s.path === m).map((s) => s.i / m.N);
     const busy = (u) =>
-      this.obstacles.some((o) => o.path === m && Math.abs(((o.i / m.N - u + 1.5) % 1) - 0.5) < 0.025) ||
+      [...this.obstacles, ...this.hazards].some((o) => o.path === m && Math.abs(((o.i / m.N - u + 1.5) % 1) - 0.5) < 0.025) ||
       [-0.01, 0, 0.01, 0.02].some((d) => m.mask[m.index((u + d + 1) % 1)] !== M.ALL);
     for (let k = 0; k < 6; k++) {
       const u = 0.08 + k / 6;

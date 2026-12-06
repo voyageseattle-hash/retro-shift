@@ -33,6 +33,7 @@ import { PIPE } from '../world/warp.js';
 import { buildRoomFrame } from '../world/paradox.js';
 import { disposeTree } from '../core/renderer.js';
 import { PHOSPHOR } from '../world/phosphor.js';
+import { hazards, tickHazards } from './roadhazards.js';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -1239,6 +1240,7 @@ export class Race {
     const w = this.world;
     // moving platforms slide on the race clock and carry whoever's on them (world/platforms.js)
     w.rig?.step(dt, this);
+    tickHazards(this, dt);
     for (const r of this.racers) {
       if (r.puppet) continue;
       if (r.respawnT > 0) {
@@ -1310,6 +1312,7 @@ export class Race {
       this.tower?.step(r, dt);
       if (r.respawnT > 0) continue;
       this.features(r, dt);
+      hazards(this, r);
       this.world.dominoes?.racer(this, r, dt);
       if (r.respawnT > 0) continue;
       this.moves(r, dt);

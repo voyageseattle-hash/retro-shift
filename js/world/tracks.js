@@ -16,6 +16,7 @@ import { PINBALL } from './pinball.js';
 import { slideFifteenDef } from './slidefifteen.js';
 import { TWISTCUBE } from './twistcube.js';
 import { TOPPLE_RUN } from './tracks-domino.js';
+import { swapBlocks } from './roadhazards.js';
 
 function fractions(points) {
   const d = [0];
@@ -502,6 +503,9 @@ export const TRACKS = [
   TWISTCUBE,
   make(TOPPLE_RUN), // 18 (tracks-domino.js, dominoes.js)
 ];
+
+// a third of the solid blocks become SLICK, GLITCH and KICKER (roadhazards.js): fields to read and pick through, not walls
+for (const t of TRACKS) swapBlocks(t);
 // (the courses come from several files; the menu lists them by number)
 TRACKS.sort((a, b) => Number(a.num) - Number(b.num));
 
