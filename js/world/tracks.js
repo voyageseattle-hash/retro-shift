@@ -82,6 +82,9 @@ export const TRACKS = [
       obstacles: [wall(P(1, 0.45), M.B), wall(P(3, 0.3), M.R), ...field(P(11, 0.1), 0.05, 6, 3)],
       boosts: [{ at: P(0, 0.5), lat: 0 }, { at: P(7, 0.6), lat: -0.4 }, { at: P(12, 0.2), lat: 0.4, mask: M.RO }, { at: P(13, 0.4), mask: M.RO }, { path: 'b1', at: 0.8 }],
       shards: [{ at: P(1, 0.15), lat: 0, n: 3 }, { at: P(6, 0.3), lat: -0.4, n: 3 }, { at: P(12, 0.6), lat: 0, n: 3, mask: M.B }],
+      // down the first straight, past the pad: a SKY SHARDS arc (track.js) for the Skimmer's LIFT jump
+      sky: [{ at: P(0, 0.6), lat: 0 }],
+      signs: [{ at: P(0, 0.2), title: 'SKY SHARDS', sub: 'THE BLUE SKIMMER JUMPS FOR THEM' }],
       tips: [
         { at: P(1, 0.25), text: 'GLIDE GAP ON THE LEFT: ONLY THE BLUE SKIMMER FLOATS IT', key: 'blue' },
         { at: P(5, 0.0), text: 'A BLUE-ONLY SHORTCUT ON THE RIGHT: SHIFT TO BLUE', key: 'blue' },
@@ -119,6 +122,8 @@ export const TRACKS = [
       obstacles: [...chicane(P(3, 0.1), 0.012, 4), wall(P(7, 0.5), M.R), ...field(P(10, 0.2), 0.06, 8, 7)],
       boosts: [{ at: P(0, 0.4) }, { at: P(8, 0.5), lat: 0.5, mask: M.BO }, { at: P(12, 0.3), mask: M.RO, lat: -0.4 }, { at: P(14, 0.3), mask: M.RO }, { path: 'b2', at: 0.8 }, { path: 'b3', at: 0.85 }],
       shards: [{ at: P(2, 0.2), n: 3 }, { at: P(8, 0.2), lat: -0.4, n: 3 }, { at: P(15, 0.2), n: 3, mask: M.R }],
+      sky: [{ at: P(0, 0.55), lat: 0 }],
+      signs: [{ at: P(0, 0.12), title: 'SKY SHARDS', sub: 'THE BLUE SKIMMER JUMPS FOR THEM' }],
     }),
   }),
 
@@ -158,6 +163,9 @@ export const TRACKS = [
       obstacles: [...chicane(P(0, 0.4), 0.01, 6), wall(P(6, 0.2), M.B), ...field(P(10, 0.1), 0.05, 6, 11), { type: 'slit', path: 'b3', at: 0.5 }],
       boosts: [{ at: P(1, 0.6) }, { at: P(7, 0.2), mask: M.BO }, { at: P(11, 0.3) }, { at: P(6, 0.7), mask: M.BO }, { at: P(1, 0.45), lat: 2.95, mask: M.RO }, { at: P(1, 0.45), lat: -2.95, mask: M.RO }, { path: 'b2', at: 0.8 }, { path: 'b3', at: 0.72 }],
       shards: [{ at: P(1, 0.1), n: 4 }, { at: P(5, 0.1), n: 3, lat: 0.4 }, { at: P(8, 0.6), n: 3, mask: M.B }, { at: P(1, 0.25), lat: 2.2, n: 3, gap: 0.004, mask: M.RO }, { at: P(1, 0.3), lat: -2.6, n: 3, gap: 0.004, mask: M.RO }],
+      // (after the red bore and the slit rejoin, before the secret bore leaves)
+      sky: [{ at: P(8, 0.62), lat: 0 }],
+      signs: [{ at: P(8, 0.15), title: 'SKY SHARDS', sub: 'THE BLUE SKIMMER JUMPS FOR THEM' }],
       tips: [{ at: P(0, 0.85), text: 'FULL PIPE AHEAD: THE RED BLADE RIDES THE WALLS AND ROOF', key: 'red' }],
     }),
   }),

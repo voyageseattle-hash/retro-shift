@@ -199,7 +199,8 @@ class App {
       assist: this.ui.settings.assist !== false,
       staff,
       autopilot: this.autopilot,
-      laps: c.mode === 'tutorial' ? 1 : undefined,
+      // (three short laps: the first run has a lesson for every button, and time left over to try them out)
+      laps: c.mode === 'tutorial' ? 3 : undefined,
     });
     this.race.setAspect(this.renderer.width / this.renderer.height);
     applyAccess(this.race);

@@ -19,6 +19,7 @@ import { loadGhost } from '../game/ghost.js';
 import { playerName, setPlayerName, courseName, MAX_PLAYERS } from '../net/online.js';
 import { PREMISE, CUP_STORY, SECRET_SCENES, DRIVERS } from '../game/story.js';
 import { accessScreen } from './access.js';
+import { resetBeats } from '../game/beats.js';
 import { ARENA } from '../game/tag.js';
 
 export const el = (tag, cls, html) => {
@@ -114,26 +115,45 @@ export class UI {
     const s = el('div', 'screen title');
     s.innerHTML = `${LOGO}<div class="tagline">/// DUAL WORLD RACING ///</div>
       <div class="lens-row"><span class="chip both">BOTH WORLDS</span><span class="chip red">RED ONLY</span><span class="chip blue">BLUE ONLY</span></div>`;
-    const list = el('div', 'list');
+    const list = el('div', 'list title-grid');
+    // new here (no FIRST RUN yet): it's at the top, and the races ask once whether you'd like it first
+    const fresh = !storage.get('rs.onboarded', false);
+    const offer = (go) => () => (fresh && !storage.get('rs.runOffered', false) ? this.firstRunOffer(go) : go());
     const items = [
-      { label: 'GRAND PRIX', action: () => ((this.choice.mode = 'gp'), this.app.audio.announce('grandprix'), this.cupSelect()) },
-      { label: 'SHIFT TOUR', action: () => this.app.openTour() },
-      { label: 'SINGLE RACE', action: () => ((this.choice.mode = 'race'), this.app.audio.announce('ready'), this.trackSelect()) },
-      { label: 'TIME TRIAL', action: () => ((this.choice.mode = 'trial'), this.app.audio.announce('timetrial'), this.trackSelect()) },
-      { label: 'MONO RUN', action: () => ((this.choice.mode = 'mono'), this.app.audio.announce('monorun'), this.trackSelect()) },
-      { label: '2 PLAYER', action: () => ((this.choice.mode = 'split'), this.app.audio.announce('twoplayer'), this.trackSelect()) },
-      { label: 'LENS TAG', action: () => this.app.openTag() },
-      { label: 'ONLINE', action: () => (this.app.audio.announce('online'), this.onlineMenu()) },
-      { label: 'GARAGE', action: () => this.garage() },
-      { label: 'FIRST RUN', action: () => this.app.startTutorial() },
-      { label: 'SHIFT SCHOOL', action: () => this.app.openSchool() },
-      { label: 'HOW TO PLAY', action: () => this.howTo() },
-      { label: 'SETTINGS', action: () => this.settingsScreen() },
+      ...(fresh ? [{ label: '▶ START HERE: FIRST RUN', cls: 'start', desc: 'A few laps alone on Core Circuit with a beat for every button. About three minutes.', action: () => this.app.startTutorial() }] : []),
+      { label: 'GRAND PRIX', desc: 'Five races against five rivals, points carried over. Win a cup to open the next.', action: offer(() => ((this.choice.mode = 'gp'), this.app.audio.announce('grandprix'), this.cupSelect())) },
+      { label: 'SHIFT TOUR', desc: 'Short events with their own rules, leg by leg. Medals open the next leg.', action: () => this.app.openTour() },
+      { label: 'SINGLE RACE', desc: 'One race on any course you have open.', action: offer(() => ((this.choice.mode = 'race'), this.app.audio.announce('ready'), this.trackSelect())) },
+      { label: 'TIME TRIAL', desc: 'Alone against the clock, your ghost and the staff ghost.', action: () => ((this.choice.mode = 'trial'), this.app.audio.announce('timetrial'), this.trackSelect()) },
+      { label: 'MONO RUN', desc: 'No BOTH: swap between RED and BLUE, and every swap costs SHIFT.', action: () => ((this.choice.mode = 'mono'), this.app.audio.announce('monorun'), this.trackSelect()) },
+      { label: '2 PLAYER', desc: 'Split-screen on one keyboard, or a pad each.', action: () => ((this.choice.mode = 'split'), this.app.audio.announce('twoplayer'), this.trackSelect()) },
+      { label: 'LENS TAG', desc: 'Battle mode: whoever is IT hides in a lens. Tag them in theirs.', action: () => this.app.openTag() },
+      { label: 'ONLINE', desc: 'Race up to eight people with a room code.', action: () => (this.app.audio.announce('online'), this.onlineMenu()) },
+      { label: 'GARAGE', desc: 'Paint your craft.', action: () => this.garage() },
+      ...(fresh ? [] : [{ label: 'FIRST RUN', desc: 'The guided laps again: a beat for every button.', action: () => this.app.startTutorial() }]),
+      { label: 'SHIFT SCHOOL', desc: 'One-minute drills, one per skill, with medals.', action: () => this.app.openSchool() },
+      { label: 'HOW TO PLAY', desc: 'Every rule and every button.', action: () => this.howTo() },
+      { label: 'SETTINGS', desc: 'Sound, difficulty, graphics, hints and accessibility.', action: () => this.settingsScreen() },
     ];
+    const desc = el('div', 'menu-desc');
+    for (const it of items) it.onFocus = () => (desc.textContent = it.desc || '');
     s.appendChild(list);
+    s.appendChild(desc);
     s.appendChild(el('div', 'foot', 'Made for GitHub Game Off 2026 · a Forbidden Fruit Productions game · every line drawn and every note played live'));
     this.root.appendChild(s);
-    this.menu = new Menu(this.app, list, items);
+    // two columns, so the whole list fits under the logo (a START HERE item takes a row of its own: down from it goes
+    // to the first race mode, and up from either column's top comes back to it)
+    this.menu = new Menu(this.app, list, items, { cols: 2 });
+    if (fresh) {
+      const step = this.menu.setFocus.bind(this.menu);
+      this.menu.setFocus = (k) => {
+        const f = this.menu.focus;
+        if (f === 0 && k === 2) k = 1;
+        else if (f === 0 && k === -2) k = items.length - 1;
+        else if ((f === 1 || f === 2) && k === f - 2) k = 0;
+        step(k);
+      };
+    }
     this.menu.nodes.forEach((n) => list.appendChild(n));
   }
 
@@ -190,6 +210,8 @@ export class UI {
       { label: '', cycle: (d) => ((S.quality = quals[(quals.indexOf(S.quality) + d + quals.length) % quals.length]), save(), refresh()), action: () => items[3].cycle(1) },
       { label: '', cycle: () => ((S.assist = S.assist === false), save(), refresh()), action: () => items[4].cycle(1) },
       { label: '', cycle: (d) => ((S.map = MAP_STYLES[(MAP_STYLES.indexOf(mapStyle(S)) + d + MAP_STYLES.length) % MAP_STYLES.length]), save(), refresh()), action: () => items[5].cycle(1) },
+      { label: '', cycle: () => ((S.hints = S.hints === false), save(), refresh()), action: () => items[6].cycle(1) },
+      { label: 'SHOW EVERY HINT AGAIN', action: () => (resetBeats(), (S.hints = true), save(), refresh(), (this.menu.nodes[7].innerHTML = 'HINTS RESET ✓')) },
       { label: 'ACCESSIBILITY', action: () => accessScreen(this) },
       { label: 'BACK', action: () => this.title() },
     ];
@@ -197,7 +219,7 @@ export class UI {
     this.root.appendChild(s);
     this.menu = new Menu(this.app, list, items, { onBack: () => this.title() });
     const refresh = () => {
-      const labels = [`MUSIC ◀ ${pct(S.music)} ▶`, `EFFECTS ◀ ${pct(S.sfx)} ▶`, `RIVALS ◀ ${diffs[S.difficulty]} ▶`, `GRAPHICS ◀ ${S.quality.toUpperCase()} ▶`, `STEERING ◀ ${S.assist === false ? 'FULL CONTROL' : 'ASSIST'} ▶`, `MAP ◀ ${MAP_LABEL[mapStyle(S)]} ▶`];
+      const labels = [`MUSIC ◀ ${pct(S.music)} ▶`, `EFFECTS ◀ ${pct(S.sfx)} ▶`, `RIVALS ◀ ${diffs[S.difficulty]} ▶`, `GRAPHICS ◀ ${S.quality.toUpperCase()} ▶`, `STEERING ◀ ${S.assist === false ? 'FULL CONTROL' : 'ASSIST'} ▶`, `MAP ◀ ${MAP_LABEL[mapStyle(S)]} ▶`, `HINTS ◀ ${S.hints === false ? 'OFF' : 'ON'} ▶`];
       labels.forEach((l, k) => (this.menu.nodes[k].innerHTML = l));
     };
     refresh();
@@ -240,6 +262,12 @@ export class UI {
       card.appendChild(el('div', 'tblurb', def.blurb));
       const medalTag = medal && mode !== 'race' ? ` <span class="medal" style="--mc:${medal.color}">${medal.name}</span>` : '';
       card.appendChild(el('div', 'tbest', best ? `BEST ${formatTime(best.time)}${medalTag}` : '&nbsp;'));
+      // the hidden routes you've found here (ROUTE FOUND in a race)
+      const routes = new Set((def.branches || []).filter((b) => b.label).map((b) => b.label));
+      if (routes.size) {
+        const got = storage.get(`rs.routes.${def.id}`, []).filter((l) => routes.has(l)).length;
+        card.appendChild(el('div', `troutes${got === routes.size ? ' all' : ''}`, `ROUTES ${got}/${routes.size}`));
+      }
       requestAnimationFrame(() => {
         drawCard(cv, this.preview(def).paths, mapStyle(this.settings), def);
       });
@@ -626,6 +654,18 @@ export class UI {
     this.menu = new Menu(this.app, list, [{ label: 'CONTINUE', action: done }], { onBack: done });
     this.menu.nodes.forEach((n) => list.appendChild(n));
   }
+  // New player, straight into a race: FIRST RUN offered once, either way remembered.
+  firstRunOffer(go) {
+    storage.set('rs.runOffered', true);
+    this.clear();
+    const s = el('div', 'screen story');
+    s.innerHTML = `<h2>FIRST TIME?</h2><div class="story-lines"><p>FIRST RUN is a few laps alone on Core Circuit. Each button gets its own beat: the game names it, you try it, it ticks off.</p><p>About three minutes. You can skip it any time with ESC.</p></div>`;
+    const list = el('div', 'list row');
+    s.appendChild(list);
+    this.root.appendChild(s);
+    this.menu = new Menu(this.app, list, [{ label: 'FIRST RUN', action: () => this.app.startTutorial() }, { label: 'SKIP, I’LL RACE', action: go }], { onBack: () => this.title(), cols: 2 });
+    this.menu.nodes.forEach((n) => list.appendChild(n));
+  }
   // End of the first run.
   tutorialDone() {
     this.hideHud();
@@ -637,7 +677,8 @@ export class UI {
           'Hold a lens and SHIFT drains. BOTH fills it back up.',
           'RED is the Blade: it clings to drops and crests, fits a slit, rides a wall run. BLUE is the Skimmer: it skims water and glides a gap.',
           'Every course hides shortcuts and boost pads that only one lens can see. Watch for the signs.',
-          'Grand Prix is waiting. New to the three forms? SHIFT SCHOOL has a one-minute drill for each. HOW TO PLAY has every button.',
+          'Every course hides routes only one lens or form can take. Find one and it counts: the course cards keep score.',
+          'In a race, anything new gets a quick note the first time it happens. Grand Prix is waiting. SHIFT SCHOOL has a one-minute drill per skill.',
         ],
       },
       () => this.app.quit(),
@@ -856,6 +897,8 @@ export class UI {
       </div>
       <div class="h-center"></div>
       <div class="h-tip"></div>
+      <div class="h-beat"><em></em><b></b><p></p><i></i></div>
+      <div class="h-route"><em>ROUTE FOUND</em><b></b><small></small></div>
       <div class="h-controls"></div>
       <div class="h-comms"><img class="h-helmet h-face-img" alt="" hidden><canvas class="h-face" width="144" height="144"></canvas><div><i><u></u></i><b></b><span></span></div></div>
       <div class="h-count"></div>
@@ -927,6 +970,8 @@ export class UI {
         hullCells: [...V.querySelectorAll('.h-hull i')],
         center: q('.h-center'),
         tip: q('.h-tip'),
+        beat: q('.h-beat'),
+        route: q('.h-route'),
         controls: q('.h-controls'),
         comms: q('.h-comms'),
         count: q('.h-count'),
@@ -1001,7 +1046,7 @@ export class UI {
         h.flash.className = `h-flash on m${e.mode}`;
         void h.flash.offsetWidth;
         h.flash.className = `h-flash go m${e.mode}`;
-        if (e.forced) this.popup('SHIFT EMPTY', '#ffffff', true, h);
+        if (e.forced === 'empty') this.popup('SHIFT EMPTY · BACK TO BOTH', '#ffffff', true, h);
         break;
       }
       case 'chain':
@@ -1041,6 +1086,39 @@ export class UI {
         clearTimeout(h.tipTimer);
         // hold 0: stays up until a 'tipoff'
         if (e.hold !== 0) h.tipTimer = setTimeout(() => (h.tip.className = 'h-tip'), (e.hold || 3.2) * 1000);
+        break;
+      }
+      case 'beat': {
+        // a button's beat (game/beats.js): its card, then a tick when it's been done
+        const b = h.beat;
+        clearTimeout(h.beatTimer);
+        for (const n of h.root.querySelectorAll('.teach')) n.classList.remove('teach');
+        if (e.done || e.off) {
+          b.classList.toggle('ticked', !!e.done);
+          h.beatTimer = setTimeout(() => (b.className = 'h-beat'), e.done ? 700 : 0);
+          break;
+        }
+        const keys = (s) => s.replace(/\{(\w+)\}/g, (_, a) => `<kbd>${this.lensGlyph(race, k, a) || a.toUpperCase()}</kbd>`);
+        b.querySelector('em').textContent = e.of ? `${e.step}/${e.of}` : 'NEW';
+        b.querySelector('b').textContent = e.title;
+        b.querySelector('p').innerHTML = keys(e.text);
+        b.querySelector('i').style.width = e.of ? `${(100 * (e.step - 1)) / e.of}%` : '0';
+        b.style.setProperty('--c', e.color);
+        b.className = 'h-beat on';
+        // and the part of the dash it's about lights up
+        const part = { form: h.form, fire: h.item, red: h.chips[0], both: h.chips[1], blue: h.chips[2] };
+        for (const [a, n] of Object.entries(part)) if (e.text.includes(`{${a}}`)) n?.classList.add('teach');
+        if (/SHIFT BAR/.test(e.text)) h.energyBox.classList.add('teach');
+        break;
+      }
+      case 'route': {
+        const n = h.route;
+        n.querySelector('b').textContent = e.label;
+        n.querySelector('small').textContent = `${e.n} OF ${e.of} ON THIS COURSE`;
+        n.style.setProperty('--c', e.mask === 2 ? '#ff4a6a' : e.mask === 4 ? '#4ab0ff' : '#ffd04a');
+        n.className = 'h-route';
+        void n.offsetWidth;
+        n.className = 'h-route on';
         break;
       }
       case 'tipoff':

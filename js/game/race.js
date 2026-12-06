@@ -28,6 +28,7 @@ import { Fold } from './fold.js';
 import { PopupBook, offPage } from './popup.js';
 import { DropTower } from './droptower.js';
 import { Pinball } from './pinball.js';
+import { Beats } from './beats.js';
 import { chainMove, chainTick, chainEnd, shiftTiming, perfectFx, newChain, newTally } from './chain.js';
 import { PIPE } from '../world/warp.js';
 import { buildRoomFrame } from '../world/paradox.js';
@@ -58,6 +59,12 @@ const PLAYER_STUCK_HINT = 4;
 const PLAYER_AUTO_RESET = 10;
 // how many LANCEs this session have shown the SWITCHBACK hint
 let sbHints = 0;
+
+// A course's named routes: every road off the main loop that has a board name (world.paths' defs). The count on the
+// course card and the ROUTE FOUND banner (Race.routeCheck).
+export function courseRoutes(world) {
+  return [...new Set(world.paths.filter((p) => p !== world.main && p.def?.label).map((p) => p.def.label))];
+}
 const NO_INPUT = { throttle: 0, brake: 0, steer: 0, drift: false, item: false, special: false, jump: false, reset: false, look: false };
 
 export class Race {
@@ -105,7 +112,6 @@ export class Race {
     // Wall coaching on the first run: a wall that's solid in your lens is called out (with the button that gets you
     // through) until you shift or pass it. Everywhere else the roadside signs do that job.
     this.coachLeft = this.tutorial ? 99 : 0;
-    this.lesson = 0;
     this.stats = { phased: 0, crashes: 0, shifts: 0, wrecks: 0, takedowns: 0 };
     this.debris = new Debris();
     this.scene.add(this.debris.mesh);
@@ -236,6 +242,11 @@ export class Race {
     app.audio.setMode(m0, true);
     this.env.setMode(m0);
     this.world.update(0, 0, m0);
+    // a beat for every button: FIRST RUN's lessons, and the one-off notes in any race (beats.js)
+    this.beats = new Beats(this);
+    // the hidden routes this course has, and which you've found (ROUTE FOUND)
+    this.routes = courseRoutes(this.world);
+    this.found = new Set(storage.get(`rs.routes.${def.id.replace(/-mono$/, '')}`, []));
   }
 
   addGhost(data, color, label) {
@@ -279,6 +290,7 @@ export class Race {
       if (near) this.debris.sparks(r.pos, _a.set(0, -1, 0), 34, 0x9ad8ff, 16, base);
       if (r.isPlayer) {
         this.emitP(r, 'popup', { text: 'JUMP', color: '#4ab0ff', small: true });
+        this.beats.did(r, 'jump');
         this.app.audio.play('turbo', 2);
         this.camOf(r).fovPunch(6);
       }
@@ -294,6 +306,7 @@ export class Race {
       if (near) this.debris.sparks(_v.copy(r.pos).setY(r.pos.y + 0.3), _a.set(0, 1, 0), 30, 0xff4a6a, 14, r.gnd.y);
       if (r.isPlayer) {
         this.emitP(r, 'popup', { text: 'SWITCHBACK', color: '#ff4a6a', small: true });
+        this.beats.did(r, 'switchback');
         this.app.audio.play('phase');
         this.camOf(r).fovPunch(5);
       }
@@ -314,6 +327,7 @@ export class Race {
       if (near) this.debris.sparks(r.pos, _a.set(0, -1, 0), 26, 0x4ab0ff, 12, r.gnd.y);
       if (r.isPlayer) {
         this.emitP(r, 'popup', { text: 'HOVER', color: '#4ab0ff', small: true });
+        this.beats.did(r, 'hover');
         this.app.audio.play('boost');
       }
     } else if (r.mode === RED) {
@@ -323,6 +337,7 @@ export class Race {
       r.formCd = FORM_CD.lance;
       if (r.isPlayer) {
         this.emitP(r, 'popup', { text: 'LANCE', color: '#ff4a6a', small: true });
+        this.beats.did(r, 'lance');
         // the first few LANCEs of a session say what a second tap does
         if (sbHints++ < 3) this.emitP(r, 'popup', { text: 'TAP AGAIN: SWITCHBACK', color: '#ff9aae', small: true });
         this.app.audio.play('turbo', 2);
@@ -333,6 +348,7 @@ export class Race {
       r.formCd = FORM_CD.brace;
       if (r.isPlayer) {
         this.emitP(r, 'popup', { text: 'BRACE', color: '#d8c8ff', small: true });
+        this.beats.did(r, 'brace');
         this.app.audio.play('phase');
       }
     }
@@ -490,6 +506,7 @@ export class Race {
 
   emit(type, data = {}) {
     this.events.push({ type, ...data });
+    this.beats?.saw(type, data);
   }
 
   // ------------------------------------------------------------ session hooks (called by racers)
@@ -580,6 +597,26 @@ export class Race {
     }
     chainTick(this, r, dt);
     if (this.state === 'race' && !r.finished) r.tally.lens[r.mode] += dt;
+    if (r.isPlayer && r.pIndex === 0) this.routeCheck(r);
+  }
+
+  // ROUTE FOUND: the first time you get a good way along one of the course's named routes (a lens-only shortcut, a
+  // form route, a secret bore), a banner, a boost and a tick in the course's count, kept for good.
+  routeCheck(r) {
+    const P = r.track?.path;
+    const label = P && P !== this.world.main && P.def?.label;
+    if (!label || this.found.has(label) || this.state !== 'race' || r.finished || this.opts.autopilot || !r.grounded) return;
+    const f = r.track.i / P.N;
+    if (f < 0.3 || f > 0.9) return;
+    this.found.add(label);
+    storage.set(`rs.routes.${this.def.id.replace(/-mono$/, '')}`, [...this.found]);
+    r.giveBoost(0.8, 1.3);
+    r.energy = Math.min(1, r.energy + 0.15);
+    this.emitP(r, 'route', { label, n: this.found.size, of: this.routes.length, mask: P.def.mask });
+    this.app.audio.play('driftStage', 3);
+    this.app.audio.play('turbo', 2);
+    this.camOf(r).fovPunch(8);
+    this.beats.did(r, 'route');
   }
 
   onDriftLevel(r, lvl) {
@@ -589,6 +626,7 @@ export class Race {
     // a long drift charges SHIFT as well as the turbo
     if (lvl >= 2) r.energy = Math.min(1, r.energy + (lvl === 3 ? 0.12 : 0.06));
     this.onMove(r, 'drift', { lvl });
+    this.beats.did(r, 'turbo');
     if (r.isPlayer) {
       this.app.audio.play('turbo', lvl);
       this.emitP(r, 'popup', { text: ['', 'TURBO', 'SUPER TURBO', 'ULTRA TURBO'][lvl], color: '#ff4fd8' });
@@ -1084,7 +1122,8 @@ export class Race {
 
     // wall coaching
     if (this.state === 'race' && this.coachLeft > 0) for (const pl of this.players) this.coachWalls(pl);
-    if (this.tutorial && this.state === 'race') this.coachLessons(p, dt);
+    if (this.tutorial && this.state === 'race' && !p.finished && !p.coachWall) this.coachDrop(p);
+    this.beats.update(dt);
     // tips (first run only)
     for (const tip of (this.tutorial && this.def.tips) || []) {
       const key = tip.at;
@@ -1109,35 +1148,6 @@ export class Race {
     return { text: `${colour} WALL: SHIFT TO ${to}`, key: to === 'RED' ? 'red' : 'blue' };
   }
 
-  // First run: gas, steer, back to BOTH, drift, one at a time. Wall tips take the tip line while a wall is ahead.
-  coachLessons(p, dt) {
-    if (p.finished || p.coachWall) return;
-    this.lessonT = (this.lessonT || 0) + dt;
-    if (this.coachDrop(p)) return;
-    const say = (text, key, hold = 0) => {
-      this.emitP(p, 'tip', { text, key, hold });
-      this.lessonT = 0;
-      this.lesson++;
-    };
-    switch (this.lesson) {
-      case 0:
-        return say('HOLD THE GAS', 'gas');
-      case 1:
-        if (p.speed > 12) say('STEER', 'steer', 2.5);
-        return;
-      case 2:
-        // after the first wall you phase through
-        if (this.stats.phased > 0 && this.lessonT > 0.6) say('SHIFT DRAINS AS YOU HOLD IT · BOTH REFILLS IT', 'both', 3.5);
-        return;
-      case 3:
-        if (this.stats.phased > 1 && this.lessonT > 0.6) say('HOLD DRIFT THROUGH TURNS · LET GO FOR A TURBO', 'drift', 4);
-        return;
-      case 4:
-        if (this.lessonT > 6) say('RED IS THE FAST LENS · BLUE GRIPS AND DRIFTS', 'red', 4);
-        return;
-    }
-  }
-
   // The forms, on the first course's drop: a call before it, and what the form you were in made of it after.
   // Returns true while it has the tip line.
   coachDrop(p) {
@@ -1159,7 +1169,6 @@ export class Race {
       const m = this.dropMode;
       const text = m === RED ? 'THE BLADE CLUNG TO THE DROP AND PICKED UP SPEED' : m === BLUE ? 'THE SKIMMER GLIDED THE DROP · EACH FORM READS THE ROAD ITS OWN WAY' : 'THE PAIR JUMPED IT · NEXT LAP TRY RED TO CLING OR BLUE TO GLIDE';
       this.emitP(p, 'tip', { text, key: m === RED ? 'red' : m === BLUE ? 'blue' : 'both', hold: 4.5 });
-      this.lessonT = 0;
       return true;
     }
     return this.dropLesson === 1 || this.dropLesson === 2;
@@ -1381,6 +1390,7 @@ export class Race {
             this.app.audio.play('phase');
             if (!tm) this.emitP(r, 'popup', { text: 'PHASED', color: r.mode === RED ? '#ff4a6a' : r.mode === BLUE ? '#4ab0ff' : '#d8c8ff', small: true });
             this.stats.phased++;
+            this.beats.did(r, 'phase');
           }
           this.onMove(r, 'phase', { close: tm === 'close', perfect: tm === 'perfect', type: o.type });
         }
@@ -1504,14 +1514,32 @@ export class Race {
     }
     for (const sh of w.shards) {
       if (sh.taken > 0 || !solidIn(sh.mask, r.mode)) continue;
-      if ((sh.at || sh.root.position).distanceToSquared(r.pos) > 4 * 4) continue;
+      // (a sky shard is bigger, and a little easier to touch from the air)
+      if ((sh.at || sh.root.position).distanceToSquared(r.pos) > (sh.sky != null ? 20 : 16)) continue;
       sh.taken = 2.5; // back quickly: six racers share them
       sh.root.visible = false;
       if (this.online) this.app.net?.shard(w.shards.indexOf(sh));
       r.energy = Math.min(1, r.energy + SHIFT.shard);
+      // a sky shard: the whole arc in one go is a turbo
+      let skyAll = false;
+      if (sh.sky != null) {
+        const g = (r.skyGot ||= {});
+        const line = w.skyLines[sh.sky];
+        const run = g[sh.sky];
+        g[sh.sky] = run && this.t - run.t < 2.5 ? { n: run.n + 1, t: this.t } : { n: 1, t: this.t };
+        if (g[sh.sky].n === line.n) {
+          skyAll = true;
+          r.giveBoost(1.1, 1.35);
+          r.energy = Math.min(1, r.energy + 0.2);
+        }
+      }
       if (r.isPlayer) {
         this.app.audio.play('shard');
-        this.emitP(r, 'popup', { text: '+SHIFT', color: '#ffffff', small: true });
+        if (skyAll) {
+          this.emitP(r, 'popup', { text: 'SKY LINE · TURBO', color: '#4ab0ff' });
+          this.app.audio.play('turbo', 3);
+          this.camOf(r).fovPunch(10);
+        } else this.emitP(r, 'popup', { text: sh.sky != null ? `SKY SHARD ${r.skyGot[sh.sky].n}/${w.skyLines[sh.sky].n}` : '+SHIFT', color: sh.sky != null ? '#8ac8ff' : '#ffffff', small: true });
       }
       this.onMove(r, 'shard', { lens: !solidIn(sh.mask, BOTH) });
     }
@@ -1637,6 +1665,8 @@ export class Race {
       r.bestLap = Math.min(r.bestLap, lt);
       r.lapStart = this.raceTime;
       r.lap = lap;
+      // the first run doesn't end with lessons still to do: another lap (up to six)
+      if (this.tutorial && r.isPlayer && r.lap >= this.laps && r.lap < 6 && this.beats.step < this.beats.lessons.length) this.laps = r.lap + 1;
       if (r.lap >= this.laps) this.finish(r);
       else if (r.isPlayer) {
         this.emitP(r, 'lap', { lap: r.lap + 1, time: lt });

@@ -46,7 +46,8 @@ const BEAM_T = 2.6;
 export class Items {
   constructor(race) {
     this.race = race;
-    this.on = !race.solo && !race.online;
+    // (and on the FIRST RUN, which has a lesson on them)
+    this.on = (!race.solo || race.tutorial) && !race.online;
     this.group = new THREE.Group();
     this.gates = [];
     this.fx = [];
@@ -135,7 +136,8 @@ export class Items {
           g.taken = 3;
           g.root.visible = false;
           r.rollT = ROLL;
-          r.rolled = this.roll(r);
+          // (the FIRST RUN's charge is always LIGHTSPEED: the one that shows off best with nobody else on the road)
+          r.rolled = R.tutorial ? 'beam' : this.roll(r);
           if (r.isPlayer) {
             R.app.audio.play('shard');
             R.emitP(r, 'item', { roll: true });
@@ -167,14 +169,14 @@ export class Items {
       r.empT -= dt;
       r.ctl.throttle = 0;
       r.ctl.drift = false;
-      if (r.mode !== BOTH && !r.mono && this.roadAhead(r, BOTH)) r.forceMode(BOTH, this.race);
+      if (r.mode !== BOTH && !r.mono && this.roadAhead(r, BOTH)) r.forceMode(BOTH, this.race, 'emp');
       if (Math.random() < 0.3 && this.race.near(r)) this.race.debris.sparks(r.pos, _v.set(0, 1, 0), 2, 0x6ae0ff, 6, r.gnd.y);
     }
     if (r.flipT > 0) {
       r.flipT -= dt;
       // a FLIP never drops you out of the world: where the road ahead isn't there in that lens, it lets go
       if (!this.roadAhead(r, r.flipMode)) r.flipT = 0;
-      if (r.mode !== r.flipMode) r.forceMode(r.flipMode, this.race);
+      if (r.mode !== r.flipMode) r.forceMode(r.flipMode, this.race, 'flip');
       r.energy = Math.max(r.energy, 0.2);
       if (r.flipT <= 0 && r.isPlayer) this.race.emitP(r, 'popup', { text: 'FREE', color: '#ffffff', small: true });
     }
@@ -280,8 +282,11 @@ export class Items {
           if (o === r || o.respawnT > 0 || o.beamT > 0 || o.finished || o.mono || !this.roadAhead(o, to)) continue;
           o.flipT = FLIP_T;
           o.flipMode = to;
-          o.forceMode(to, R);
-          if (o.isPlayer) R.emitP(o, 'popup', { text: `FLIPPED · LOCKED IN ${to === RED ? 'RED' : 'BLUE'}`, color: to === RED ? '#ff4a6a' : '#4ab0ff' });
+          o.forceMode(to, R, 'flip');
+          if (o.isPlayer) {
+            R.emitP(o, 'popup', { text: `${r.isPlayer ? 'FLIPPED' : `${r.name} FLIPPED YOU`} · LOCKED IN ${to === RED ? 'RED' : 'BLUE'}`, color: to === RED ? '#ff4a6a' : '#4ab0ff' });
+            R.beats.did(o, 'flipped');
+          }
         }
         if (r.isPlayer) R.emitP(r, 'popup', { text: `FLIP · ALL TO ${to === RED ? 'RED' : 'BLUE'}`, color: '#ff4fd8' });
         for (const p of R.players) if (p !== r) R.camOf(p).fovPunch(10);

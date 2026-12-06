@@ -595,3 +595,36 @@ body.shapes .lens-card.blue b::before { content: '● '; }
 #hud.split .h-tag { top: 30px; transform: translateX(-50%) scale(0.8); transform-origin: top center; }
 @media (max-width: 640px) { .h-tag { top: 56px; } .h-tag .tg-clock { font-size: 22px; } .h-tag ol { font-size: 11px; gap: 8px; } .h-tag .tg-sig em { font-size: 16px; } }
 .tag-results .standings td:last-child { color: #8a7aa8; }
+
+/* A button's beat (game/beats.js): the card that names it and waits for you to do it, and its tick. */
+.h-beat { --c: #e8dcff; position: absolute; left: 50%; top: max(6%, 40px); transform: translateX(-50%) skewX(-10deg) translateY(-8px); min-width: 340px; max-width: min(720px, 86vw); padding: 10px 22px 12px; background: var(--panel); border: 2px solid var(--c); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 45%, transparent); text-align: center; opacity: 0; transition: opacity 0.2s, transform 0.2s; }
+.h-beat.on { opacity: 1; transform: translateX(-50%) skewX(-10deg); }
+.h-beat em { position: absolute; left: 10px; top: 6px; font-style: normal; font-size: 11px; letter-spacing: 0.2em; color: var(--c); opacity: 0.85; }
+.h-beat b { display: block; font-family: 'Russo One'; font-style: italic; font-size: 24px; letter-spacing: 0.08em; color: var(--c); text-shadow: 0 0 12px var(--c); }
+.h-beat p { margin: 4px 0 0; font-size: 15px; letter-spacing: 0.08em; color: #f2ecff; white-space: normal; line-height: 1.5; }
+.h-beat kbd { display: inline-block; min-width: 1.6em; padding: 0 6px; margin: 0 2px; border: 1.5px solid var(--c); border-bottom-width: 3px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: #fff; font-family: 'Russo One'; font-size: 15px; animation: beatKey 1s ease-in-out infinite; }
+.h-beat i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c); }
+.h-beat.ticked { border-color: #8affb0; }
+.h-beat.ticked b::after { content: ' ✓'; color: #8affb0; text-shadow: 0 0 12px #8affb0; }
+@keyframes beatKey { 50% { transform: translateY(-2px); box-shadow: 0 0 10px var(--c); } }
+#hud.split .h-beat { display: none; }
+/* the part of the dash a beat is about pulses */
+.teach { animation: teach 0.8s ease-in-out infinite; }
+@keyframes teach { 50% { filter: brightness(1.8) drop-shadow(0 0 8px #fff); transform: scale(1.08); } }
+
+/* ROUTE FOUND: a named route taken for the first time */
+.h-route { --c: #ffd04a; position: absolute; left: 50%; top: 44%; transform: translateX(-50%) skewX(-10deg); text-align: center; opacity: 0; pointer-events: none; }
+.h-route em { display: block; font-style: normal; font-size: 14px; letter-spacing: 0.45em; color: #fff; }
+.h-route b { display: block; font-family: 'Russo One'; font-style: italic; font-size: 46px; line-height: 1.1; color: var(--c); text-shadow: 0 0 18px var(--c), 0 0 40px var(--c); }
+.h-route small { display: block; font-size: 13px; letter-spacing: 0.3em; color: #f2ecff; }
+.h-route.on { animation: routeIn 3s ease-out forwards; }
+@keyframes routeIn { 0% { opacity: 0; transform: translateX(-50%) skewX(-10deg) scale(1.6); } 10% { opacity: 1; transform: translateX(-50%) skewX(-10deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* title menu: what the focused item is, and the START HERE item for someone new */
+.menu-desc { min-height: 2.6em; max-width: min(420px, 90vw); margin-top: 10px; text-align: center; color: #c8b8ff; font-size: 13px; letter-spacing: 0.06em; line-height: 1.4; }
+.list .item.start { border-color: #ffd04a; color: #ffd04a; text-shadow: 0 0 10px #ffd04a; }
+.tcard .troutes { font-size: 11px; letter-spacing: 0.2em; color: #c8b8ff; }
+.tcard .troutes.all { color: #ffd04a; text-shadow: 0 0 8px #ffd04a; }
+.list.title-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; min-width: min(640px, 92vw); }
+.list.title-grid .item { padding: 9px 18px; font-size: 16px; }
+.list.title-grid .item.start { grid-column: 1 / -1; }

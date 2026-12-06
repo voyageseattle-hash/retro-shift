@@ -160,12 +160,13 @@ export class Racer {
     return true;
   }
   // A rival's charge moves your lens for you (FLIP, EMP): no SHIFT check, no cost.
-  forceMode(mode, session) {
+  // (why: 'flip' or 'emp', for the HUD; a lens that ran dry is 'empty')
+  forceMode(mode, session, why = true) {
     if (mode === this.mode) return;
     const prev = this.mode;
     this.mode = mode;
     this.shiftT = 0.35;
-    session?.onShift?.(this, prev, mode, true);
+    session?.onShift?.(this, prev, mode, why);
   }
   // LIGHTSPEED: the craft stretches into a streak of light
   setBeam(on) {
@@ -194,7 +195,7 @@ export class Racer {
         const prev = this.mode;
         this.mode = BOTH;
         this.shiftT = 0.35;
-        session?.onShift?.(this, prev, BOTH, true);
+        session?.onShift?.(this, prev, BOTH, 'empty');
       }
     }
   }
