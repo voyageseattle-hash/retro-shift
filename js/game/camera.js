@@ -1,5 +1,7 @@
 import * as THREE from '../../vendor/three.js';
 import { clamp, damp, lerp } from '../core/util.js';
+import { HEFT } from '../vehicles/heft.js';
+import { LENS, BOTH } from '../world/shift.js';
 
 const _d = new THREE.Vector3();
 const _l = new THREE.Vector3();
@@ -106,17 +108,21 @@ export class ChaseCamera {
     // Follow a blend of facing and travel direction so drifts stay framed.
     const hs = Math.hypot(v.vel.x, v.vel.z);
     let target = v.yaw;
-    if (v.spinTime > 0) {
-      // a crash spin turns the car under the camera, not the camera: it holds the way you're sliding, so the view
-      // doesn't whip round with the car and leave you facing a wall
+    const C = HEFT.cam;
+    if (v.spinTime > 0 && v.spinDur > 0) {
+      // a crash spin turns the car under the camera, not the camera: hold on the way you were going, then onto the
+      // road line the spin ends on, so the view stays pointed down the road and you see the car come round to it
       target = hs > 4 ? Math.atan2(v.vel.x, v.vel.z) : this.heading;
+      if (v.spinWant != null) target += wrapTo(v.spinWant - target) * clamp(1 - v.spinTime / v.spinDur, 0, 1);
     } else if (hs > 6 && v.speed > 0) {
       const velHeading = Math.atan2(v.vel.x, v.vel.z);
       const w = v.drift.active ? 0.55 : 0.25;
       target = v.yaw + wrapTo(velHeading - v.yaw) * w;
     }
-    this.heading += wrapTo(target - this.heading) * (1 - Math.exp(-7 * dt));
     const sp = clamp(Math.abs(v.speed) / (v.phys?.topSpeed || 60), 0, 1.5);
+    // (BOTH's top speed is 1 here: the Blade and a boost read past it)
+    const spB = clamp(Math.abs(v.speed) / ((v.phys?.topSpeed || 60) * (LENS[BOTH]?.top || 1)), 0, 1.8);
+    this.heading += wrapTo(target - this.heading) * (1 - Math.exp(-(C.turn + (C.turnFast - C.turn) * Math.min(1, spB)) * dt));
     const boosting = v.boostTime > 0;
     if (boosting && !this.wasBoosting) {
       // Boost kick: the camera gets yanked back and the view widens.
@@ -125,10 +131,19 @@ export class ChaseCamera {
     }
     this.wasBoosting = boosting;
     // Boosting lets the truck pull away a little, then the camera catches up.
-    this.pull = damp(this.pull, boosting ? 1.3 : 0, boosting ? 3 : 1.5, dt);
-    // at speed the camera drops and tucks in close behind, and the view stretches wide
-    const dist = (5.6 - sp * 0.5 + this.pull) * v.scale;
-    const height = (2.25 - sp * 0.35) * v.scale;
+    this.pull = damp(this.pull, boosting ? C.boostPull : 0, boosting ? 3 : 1.5, dt);
+    // the view stretches with speed: past BOTH's top (the Blade, a boost, a downhill) it keeps on stretching, so
+    // speed you've earned reads as earned
+    const fovT = C.fovBase + Math.min(1, spB) * C.fovSpeed + Math.max(0, spB - 1) * 10 * C.fovOver + (boosting ? C.fovBoost : 0);
+    this.fov = damp(this.fov, fovT, 3, dt);
+    // and the camera dollies in as it does, so the car stays its size on screen instead of shrinking away
+    // (the eased view, not a boost's momentary punch: the punch should still read as a punch)
+    const fovNow = clamp(this.fov, 30, 110);
+    const dolly = 1 - C.dolly * (1 - Math.tan((C.fovBase * Math.PI) / 360) / Math.tan((fovNow * Math.PI) / 360));
+    // at speed the camera drops and tucks in close behind
+    const dist = (5.6 - sp * 0.5) * dolly * v.scale + this.pull * v.scale;
+    // (same angle down onto the car, so it still sees as far up the road)
+    const height = (2.25 - sp * 0.35) * (0.4 + 0.6 * dolly) * v.scale;
     const dir = lookBack ? -1 : 1;
     const f = _d.set(Math.sin(this.heading), 0, Math.cos(this.heading));
     this.rel.x = damp(this.rel.x, -f.x * dist * dir, 10, dt);
@@ -166,8 +181,6 @@ export class ChaseCamera {
     const lookTarget = _l.copy(A).addScaledVector(f, 6 * dir * v.scale);
     lookTarget.y += 1.4 * v.scale + Math.sin(pitch) * 6 * dir;
     this.look.lerp(lookTarget, 1 - Math.exp(-14 * dt));
-    // the view stretches with speed (a touch more past top speed, on a boost or a downhill), so fast reads as fast
-    this.fov = damp(this.fov, 61 + sp * 22 + Math.max(0, sp - 1) * 10 + (boosting ? 13 : 0), 3, dt);
     // a constant fine buzz near top speed
     if (sp > 0.8 && v.grounded) this.shake = Math.max(this.shake, Math.min(0.12, (sp - 0.8) * 0.3) * this.shakeScale);
     // Lean into drifts a touch.

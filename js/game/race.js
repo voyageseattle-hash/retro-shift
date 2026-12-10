@@ -5,6 +5,7 @@ import * as THREE from '../../vendor/three.js';
 import { TrackWorld } from '../world/track.js';
 import { Racer, CARS } from '../vehicles/racer.js';
 import { SKIM } from '../vehicles/forms.js';
+import { HEFT } from '../vehicles/heft.js';
 import { RaceAI } from '../vehicles/ai.js';
 import { ChaseCamera, CAM_BOOM } from './camera.js';
 import { Environment } from './env.js';
@@ -1479,12 +1480,14 @@ export class Race {
         this.scrape(r, into, _v.set(-tx * s, 0, -tz * s));
         const hard = into > 12;
         if (hard) {
-          r.spinOut(o.type === 'wall' ? 0.9 : 0.6, Math.random() < 0.5 ? -1 : 1);
+          // (spun on round the way it was already turning, or away from the side of the block it caught: a crash
+          // you can read, not a coin toss)
+          r.spinOut(o.type === 'wall' ? 0.9 : 0.6, Math.abs(r.yawRate) > 0.2 ? Math.sign(r.yawRate) : Math.sign(dlat) || 1);
           chainEnd(this, r);
         }
         if (r.isPlayer) {
           this.app.audio.play(o.type === 'wall' ? 'wall' : 'hit');
-          this.camOf(r).addShake(o.type === 'wall' ? 0.9 : 0.5);
+          this.camOf(r).addShake(o.type === 'wall' ? HEFT.cam.wallShake : HEFT.cam.blockShake);
           this.app.input.rumble(0, 0.8, 0.6, 250);
           this.aberr = 1;
           this.stats.crashes++;

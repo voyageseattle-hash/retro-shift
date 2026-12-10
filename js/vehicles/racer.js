@@ -12,6 +12,7 @@ import { bendRacer, lensHeld, PIPE, SCREW } from '../world/warp.js';
 import { curveRacer, curvePoint, curveDir } from '../world/curved.js';
 import { DRIFT_COLORS } from '../game/feel.js';
 import { ACCESS } from '../core/access.js';
+import { HEFT } from './heft.js';
 
 const G_AIR = 27;
 const G_SLOPE = 14;
@@ -39,8 +40,9 @@ export const CARS = [
 // Absurd Combat Racing's star-stats-to-physics, nudged faster: these are hover wedges, not trucks.
 export function physicsFor(stats) {
   return {
-    topSpeed: 58 + stats.speed * 3,
-    accel: 24 + stats.accel * 4.2,
+    // (HEFT.pace and HEFT.accel: the Dec 6 weight pass)
+    topSpeed: (58 + stats.speed * 3) * HEFT.pace,
+    accel: (24 + stats.accel * 4.2) * HEFT.accel,
     steer: 1.6 + stats.handling * 0.16,
     grip: 6.6 + stats.handling * 1,
   };
@@ -106,6 +108,7 @@ export class Racer {
     this.boostTime = 0;
     this.boostPower = 1;
     this.spinTime = 0;
+    this.spinDur = 0;
     this.spinDir = 1;
     this.invuln = 0;
     this.hp = 100; // the hull (race.js HULL)
@@ -223,11 +226,60 @@ export class Racer {
 
   spinOut(time = 1, dir = 1) {
     if (this.invuln > 0) return false;
-    this.spinTime = time;
-    this.spinDir = dir;
+    // A controlled spin (HEFT): about one turn, fast then settling, ending nose down the road the race runs, so you
+    // can read what hit you and come out of it knowing which way to go.
+    time *= HEFT.spinTime / 0.9;
+    this.spinTime = this.spinDur = time;
+    this.spinDir = dir || 1;
+    this.spinFrom = this.yaw;
+    const want = (this.spinWant = this.recoveryYaw());
+    let d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
+    // (turn the way you were knocked; the settle takes the short way onto the road's line)
+    this.spinBy = this.spinDir * HEFT.spinTurns * Math.PI * 2 + d;
+    this.vel.multiplyScalar(HEFT.spinCarry);
     this.drift.active = false;
+    this.drift.level = this.drift.charge = 0;
     this.invuln = time + 0.6;
     return true;
+  }
+  // Which way the race runs here: the road's own line (either way along a two-way road, whichever is nearer the
+  // way you were going), or the way you were going off the road.
+  recoveryYaw() {
+    const P = this.gnd.onRoad ? this.gnd.path : this.track?.path;
+    const i = this.gnd.onRoad ? this.gnd.i : this.track?.i;
+    if (P?.thx && i != null) {
+      let tx = P.thx[i];
+      let tz = P.thz[i];
+      if (P.twoWay && this.vel.x * tx + this.vel.z * tz < 0) {
+        tx = -tx;
+        tz = -tz;
+      }
+      return Math.atan2(tx, tz);
+    }
+    return Math.hypot(this.vel.x, this.vel.z) > 2 ? Math.atan2(this.vel.x, this.vel.z) : this.yaw;
+  }
+
+  // The crash spin's yaw: a set turn, eased out (it whips round and settles), on the road's line at the end.
+  spinYaw(dt) {
+    const k = 1 - this.spinTime / this.spinDur;
+    const e = 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+    this.yaw = this.spinFrom + this.spinBy * e;
+    this.yawRate = 0;
+    // and the slide swings round onto the road's line with it, so it doesn't carry you across into the far wall
+    // (thrown back the way you came, off a block met head on, it's scrubbed off rather than turned round)
+    if (this.vel.x * Math.sin(this.spinWant) + this.vel.z * Math.cos(this.spinWant) < 0) {
+      const f = Math.exp(-5 * dt);
+      this.vel.x *= f;
+      this.vel.z *= f;
+    }
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if (hs > 0.5) {
+      const a = Math.atan2(this.vel.x, this.vel.z);
+      const b = a + dtWrap(this.spinWant - a) * clamp(e, 0, 1) * 0.35;
+      this.vel.x = Math.sin(b) * hs;
+      this.vel.z = Math.cos(b) * hs;
+    }
+    if (this.spinTime <= 0) this.spinDur = 0;
   }
 
   // ------------------------------------------------------------ physics (from Absurd Combat Racing's Vehicle.update)
@@ -237,6 +289,9 @@ export class Racer {
     this.invuln = Math.max(0, this.invuln - dt);
     this.hitCd = Math.max(0, (this.hitCd || 0) - dt);
     this.boostTime = Math.max(0, this.boostTime - dt);
+    // (read before the clock runs down, so the spin's last frame lands it exactly; anything that clears spinTime itself
+    // (a SWITCHBACK, a flipper) ends it there)
+    const spinning = this.spinTime > 0 && this.spinDur > 0;
     this.spinTime = Math.max(0, this.spinTime - dt);
     this.updateEnergy(dt, session);
 
@@ -277,12 +332,13 @@ export class Racer {
         vF += P.accel * this.accelMul * lens.accel * throttle * (0.25 + 0.75 * k) * dt * (vF < 0 ? 2.5 : 1);
       }
       if (boosting) vF += (top - vF) * 3 * dt;
+      const vF0 = vF;
       if (brake > 0) {
         if (vF > 0.8) vF -= 42 * brake * dt;
         else vF = Math.max(vF - 18 * brake * dt, -15);
       }
       if (vF > top) vF += (top - vF) * 1.4 * dt;
-      vF -= vF * (throttle > 0 ? 0.04 : 0.35) * dt;
+      vF -= vF * (throttle > 0 ? 0.04 : HEFT.coastDrag[this.mode] ?? 0.35) * dt;
       if (throttle === 0 && brake === 0 && Math.abs(vF) < 0.6) vF *= 0.9;
       // water: wheels and hover pads bog down in it; the Skimmer rides on top
       if (g.path?.water?.[g.i]) vF -= vF * F.water * dt;
@@ -312,17 +368,18 @@ export class Racer {
         }
       }
 
-      const grip = P.grip * lens.grip * (d.active ? 0.3 : 1) * (this.spinTime > 0 ? 0.12 : 1);
+      // (how hard you're pulling or braking, for the body's squat and dive)
+      this.longAcc = damp(this.longAcc || 0, dt > 0 ? (vF - vF0) / dt + (boosting ? 12 : 0) : 0, 10, dt);
+      const grip = P.grip * lens.grip * (d.active ? 0.3 : 1) * (this.spinTime > 0 ? HEFT.spinGrip : 1);
       vR *= Math.exp(-grip * dt);
       this.slip = clamp(Math.abs(vR) / 8 + (d.active ? 0.5 : 0), 0, 1);
 
       // hover pads can pivot a craft that's on the gas with no speed (nose into a rail), so it never sits stuck there
       const speedK = Math.max(clamp(Math.abs(vF) / 7, 0, 1), throttle > 0 ? 0.45 : 0);
-      const highK = 1 - 0.4 * clamp(Math.abs(vF) / P.topSpeed, 0, 1);
+      const highK = 1 - (HEFT.highSpeedSteerLoss[this.mode] ?? 0.4) * clamp(Math.abs(vF) / P.topSpeed, 0, 1);
       let target = -steer * P.steer * speedK * highK * (vF < -0.5 ? -1 : 1);
       if (d.active) target = -(d.dir * P.steer * 0.62 + steer * P.steer * 0.42) * speedK;
-      if (this.spinTime > 0) target = this.spinDir * 9;
-      this.yawRate = damp(this.yawRate, target, this.spinTime > 0 ? 20 : 11, dt);
+      this.yawRate = damp(this.yawRate, target, HEFT.yawResponse[this.mode] ?? 11, dt);
 
       this.vel.copy(fwd).multiplyScalar(vF).addScaledVector(right, vR).addScaledVector(n, vN);
       _v2.set(0, -G_SLOPE, 0);
@@ -369,6 +426,7 @@ export class Racer {
       if (this.drift.active && this.airTime > 0.6) this.drift.active = false;
     }
     this.yaw += this.yawRate * dt;
+    if (spinning) this.spinYaw(dt);
     if (this.yaw > Math.PI) this.yaw -= Math.PI * 2;
     else if (this.yaw < -Math.PI) this.yaw += Math.PI * 2;
 
@@ -525,12 +583,15 @@ export class Racer {
     // (and a course's moving machinery may carry it on from there: QUARTER TURN's turning layers)
     if (curved) this.session?.live?.pose?.(this);
     const body = this.model.body;
-    const rollT = this.grounded ? clamp(-this.yawRate * this.speed * 0.006, -0.14, 0.14) : 0;
+    const rollT = this.grounded ? clamp(-this.yawRate * this.speed * HEFT.rollK, -HEFT.rollMax, HEFT.rollMax) : 0;
     this.bodyRoll = damp(this.bodyRoll, rollT, 8, dt || 0.016);
+    // weight: the nose lifts as it pulls away and dips as it brakes
+    const pitchT = this.grounded ? clamp(-(this.longAcc || 0) * HEFT.pitchPerAccel, -HEFT.pitchMax, HEFT.pitchMax) : 0;
+    this.bodyPitch = damp(this.bodyPitch || 0, pitchT, 6, dt || 0.016);
     // Hover: float above the road with a little bob.
     this.bob = (this.bob || this.index) + dt;
     body.position.y = 0.35 + this.suspension * 0.6 + Math.sin(this.bob * 4) * 0.05;
-    body.rotation.set(0, this.drift.active ? this.drift.dir * -0.28 : 0, this.bodyRoll);
+    body.rotation.set(this.bodyPitch, this.drift.active ? this.drift.dir * -0.28 : 0, this.bodyRoll);
     if (this.twistT > 0) this.twistT = Math.max(0, this.twistT - dt);
     updateForms(this.model, this.mode, dt, this.speed, this.bob, body, this.twistT > 0 ? { k: 1 - this.twistT / SWITCHBACK_TIME, dir: this.twistDir } : null);
     // lens colour: the wedge glows the colour of the world it's in
@@ -581,9 +642,12 @@ export class Racer {
     }
     m.glowMat.opacity = 0.34 + (this.drift.active ? 0.12 + 0.08 * this.drift.level : 0);
     // spinning out after a hit
-    if (this.invuln > 0 && this.drawIn === undefined) root.visible = Math.floor(this.invuln * 14) % 2 === 0 || this.invuln < 0.2;
+    // (not while the spin is turning it: you need to see which way it points)
+    if (this.invuln > 0 && this.drawIn === undefined && !(this.spinTime > 0)) root.visible = Math.floor(this.invuln * 14) % 2 === 0 || this.invuln < 0.2;
     else root.visible = true;
   }
 }
+
+const dtWrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export { solidIn };
