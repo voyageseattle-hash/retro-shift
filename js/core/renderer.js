@@ -144,6 +144,12 @@ export class Renderer {
     this.composer = new THREE.EffectComposer(r);
     this.renderPass = new THREE.RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
     this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.35, 0.3);
+    // (NEXT GEN: whatever is drawn, no single pixel feeds the bloom more than a lightning bolt does. CLASSIC has no such cap)
+    {
+      const m = this.bloom.materialHighPassFilter;
+      m.uniforms.uCap = this.bloomCap = { value: 65504 };
+      m.fragmentShader = m.fragmentShader.replace('uniform float smoothWidth;', 'uniform float smoothWidth; uniform float uCap;').replace(/vec4 texel = texture2D\( ?tDiffuse, vUv ?\);/, '$& texel.rgb = min(texel.rgb, vec3(uCap));');
+    }
     this.output = new THREE.OutputPass();
     this.grade = new THREE.ShaderPass(GRADE_SHADER);
     this.composer.addPass(this.renderPass);
@@ -287,6 +293,7 @@ export class Renderer {
     r.shadowMap.enabled = on ? this.quality === 'high' || this.quality === 'medium' : this.preset.shadows > 0;
     this.bloom.threshold = on ? 0.85 : 0.3;
     this.bloom.radius = on ? 0.7 : 0.35;
+    this.bloomCap.value = on ? 10 : 65504;
     const samples = on && this.quality !== 'low' ? 4 : 0;
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
       if (t.samples === samples) continue;
@@ -305,7 +312,7 @@ export class Renderer {
       this.renderPass.scene = scene;
       this.renderPass.camera = views[0].camera;
       // Kept a little under each stage's nominal strength: neon reads better without the haze.
-      this.bloom.strength = this.next ? 0.27 * (bloomStrength / 0.85) : bloomStrength * 1.15;
+      this.bloom.strength = this.next ? 0.27 * (scene.userData.bloom ?? 1) * (bloomStrength / 0.85) : bloomStrength * 1.15;
       this.applyGrade();
       this.composer.render();
       return;

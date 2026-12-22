@@ -144,11 +144,11 @@ const LIGHT = `
 
 export function roadMaterial(layers, mask) {
   const wk = worldOf(mask), style = STYLE_OF[wk];
-  const { road = {}, roadPars = '' } = layers.world.dress;
+  const { road = {}, roadPars = '', roadUniforms = {}, roadSpec = '' } = layers.world.dress;
   const own = road[wk] ? `{\n${road[wk]}\n}` : ''; // (a course's own surface: next/courses.js)
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
   // (the deck's underside is the slab: the sheet itself is only ever seen from above)
-  patchNext(m, { per: layers.per(mask), key: `road${style}${own && layers.world.def.id}`, neutral: mask === M.ALL, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS + roadPars, body: BODY(style) + '\n' + own, light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 0.45)', specK: '0.06' });
+  patchNext(m, { per: layers.per(mask), key: `road${style}${own && layers.world.def.id}`, neutral: mask === M.ALL, uniforms: { ...REFL, ...roadUniforms }, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS + roadPars, body: BODY(style) + '\n' + own, light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 0.45)', specK: roadSpec || '0.06' });
   layers.extra.push({ mask, mat: m });
   return m;
 }
@@ -166,6 +166,9 @@ export function buildNextRoads(world) {
     const hw = path.halfW;
     const last = path.closed ? path.N : path.N - 1;
     const main = path === world.main;
+    // on the Möbius strip the other lap's road is this one's underside: no slab, and each face shows only its own side
+    const mob = world.mob;
+    const thinAt = (i) => mob && (main || path.py[i] - world.main.py[mob.near(path.px[i], path.py[i], path.pz[i])] < 2.6);
     // whole joints and dashes round a closed loop
     const lapLen = path.closed ? Math.round((path.N * path.ds) / 252) * 252 : path.N * path.ds;
     const at = (i) => (i / (path.closed ? path.N : path.N - 1)) * lapLen;
@@ -173,7 +176,9 @@ export function buildNextRoads(world) {
       const a = path.wpoint(i, lat - 0.5, 0, V()), b = path.wpoint(i, lat + 0.5, 0, V());
       const i1 = path.closed ? i + 1 : Math.min(path.N - 1, i + 1), i0 = path.closed ? i - 1 : Math.max(0, i - 1);
       const n = V().crossVectors(b.sub(a), path.wpoint(i1, lat, 0, V()).sub(path.wpoint(i0, lat, 0, V())));
-      if (n.y < 0) n.negate();
+      // (up is the world's, or on a curved course the road's own)
+      const F = path.frames, q = path.wrap(i) * 3;
+      if (F ? n.x * F.n[q] + n.y * F.n[q + 1] + n.z * F.n[q + 2] < 0 : n.y < 0) n.negate();
       return n.normalize();
     };
     for (let i = 0; i < last; i++) {
@@ -190,7 +195,7 @@ export function buildNextRoads(world) {
       const cols = path.warpK?.[i] || path.warpK?.[path.wrap(j)] ? 12 : 4;
       for (let q = 0; q < cols; q++) {
         const x0 = -hw + (2 * hw * q) / cols, x1 = -hw + (2 * hw * (q + 1)) / cols;
-        const P = [[i, x0], [j, x0], [j, x1], [i, x1]].map(([k, x]) => ({ p: path.wpoint(k, x, -0.02, V()), n: nrm(k, x), r: [at(k), x, hw, k / path.N] }));
+        const P = [[i, x0], [j, x0], [j, x1], [i, x1]].map(([k, x]) => ({ p: path.wpoint(k, x, mob ? 0.02 : -0.02, V()), n: nrm(k, x), r: [at(k), x, hw, k / path.N] }));
         const e1 = P[1].p.clone().sub(P[0].p), e2 = P[3].p.clone().sub(P[0].p);
         const up = e1.cross(e2).dot(P[0].n) > 0;
         for (const k of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
@@ -210,19 +215,20 @@ export function buildNextRoads(world) {
       const u0 = at(i), u1 = at(j);
       const strip = (la, ya, lb, yb, n = null) => G.quad(pt(A, la, ya), pt(B, la, ya), pt(B, lb, yb), pt(A, lb, yb), n, [[u0, 0], [u1, 0], [u1, Math.hypot(lb - la, yb - ya)], [u0, Math.hypot(lb - la, yb - ya)]]);
       const deep = wk === 'all' ? 1.5 : 0.8;
+      const thin = thinAt(i);
       const pipe = path.warpKind?.[i] === PIPE && path.warpK[i] > 0.05;
       const skin = wk === 'all' ? [0.09, 0.09, 0.105] : K.skin.map((x) => x * 1.6);
-      if (!pipe) {
+      if (!pipe && !thin) {
         G.mat(skin, 0.5, wk === 'all' ? 0.25 : 0.7, 0, KIND.PANEL, 0.2);
         strip(-hw * 0.55, -deep, hw * 0.55, -deep);
         for (const s of [-1, 1]) strip(s * hw * 0.55, -deep, s * (hw + 0.62), -0.42);
       }
       for (const s of [-1, 1]) {
         const rail = (s < 0 ? path.railL[i] : path.railR[i]) && !pipe;
-        const neutralCol = s < 0 ? LOOK.red.light : LOOK.blue.light;
+        const neutralCol = world.dress.edge?.(path, i, s) || (s < 0 ? LOOK.red.light : LOOK.blue.light);
         const col = wk === 'all' ? neutralCol : K.light;
         if (!rail) {
-          if (pipe) continue;
+          if (pipe || thin) continue;
           G.mat(skin, 0.4, 0.5);
           strip(s * (hw + 0.62), -0.42, s * hw, 0.0);
           G.mat(col, 0.4, 0, 3.2);
@@ -232,7 +238,7 @@ export function buildNextRoads(world) {
         // outside face, coping, inside face with a lit slot: a barrier about waist high
         const body = wk === 'all' ? [0.16, 0.16, 0.18] : K.skin.map((x) => x * 2.4);
         G.mat(body, 0.38, wk === 'all' ? 0.35 : 0.75, 0, KIND.PANEL, s * 0.3 + 0.5);
-        strip(s * (hw + 0.62), -0.42, s * (hw + 0.72), 1.02);
+        strip(s * (hw + 0.62), thin ? -0.02 : -0.42, s * (hw + 0.72), 1.02);
         strip(s * (hw + 0.72), 1.02, s * (hw + 0.6), 1.16);
         strip(s * (hw + 0.6), 1.16, s * (hw + 0.24), 1.16);
         strip(s * (hw + 0.24), 1.16, s * (hw + 0.13), 1.04);
@@ -267,15 +273,22 @@ export function buildNextRoads(world) {
   const mats = new Map();
   for (const S of sheets.values()) {
     if (!mats.has(S.mask)) mats.set(S.mask, roadMaterial(L, S.mask));
+    if (world.mob) {
+      const a = new Float32Array(S.p.length * 2);
+      for (let q = 0; q < S.p.length; q += 3) for (let e = 0; e < 3; e++) (a[q * 2 + e] = S.p[q + e]), (a[q * 2 + 3 + e] = S.n[q + e]);
+      world.mob.mapGeo(a, S.p.length / 3, 6);
+      for (let q = 0; q < S.p.length; q += 3) for (let e = 0; e < 3; e++) (S.p[q + e] = a[q * 2 + e]), (S.n[q + e] = a[q * 2 + 3 + e]);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3));
     g.setAttribute('aR', new THREE.Float32BufferAttribute(S.r, 4));
     g.computeBoundingSphere();
     const o = new THREE.Mesh(g, mats.get(S.mask));
+    if (world.mob) o.material.side = THREE.FrontSide;
     o.receiveShadow = true;
     o.userData.road = true;
-    world.group.add(o);
+    (world.mob ? L.group : world.group).add(o); // (already bent: mobius.js leaves the layers' group alone)
   }
 }
 

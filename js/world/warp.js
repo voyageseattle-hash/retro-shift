@@ -98,7 +98,7 @@ export function buildWarps(world) {
   const L = world.layers;
   for (const W of world.warps) {
     const P = W.path;
-    if (W.kind === PIPE) (L.next ? nextPipe : buildPipe)(world, L, P, W);
+    if (W.kind === PIPE) (world.dress.pipe || (L.next ? nextPipe : buildPipe))(world, L, P, W);
     else if (L.next) nextScrew(world, P, W);
     else buildScrew(world, L, P, W);
   }

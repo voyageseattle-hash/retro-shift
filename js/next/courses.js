@@ -10,13 +10,18 @@
 //   lamps     false for no lamp standards, or (world, i) => is there one at sample i of the main road
 //   columns   false for nothing under the road, 'keel' for a floating one
 //   floor     'sea' (as it comes), 'city', 'clouds', a fragment shader of its own (env.js FLOORS), or false for none
+//   air       false for none of the kit's light in the air (glow.js), which is placed where the flat course has it: a course
+//             that bends, folds or turns its scenery brings its own
+//   pipe      (world, L, path, warp) => draws a FULL PIPE its own way; gantry: the same for a sign's gantry (props.js nextGantry)
+//   edge      (path, i, side) => the colour of the light along the main road's barriers
+//   bloom     how much of the kit's glow round bright things it keeps (1 as it comes)
 //   haze      how thick the air is (0.0010 as it comes)
 //   space     1 for a course over the weather: thin air, stars, a ringed giant ahead (env.js)
 //   sky       GLSL run at the end of the dome's main(), and in the reflections: `d` the direction, `c` the colour to change,
 //             `k` 0 on the sun's side and 1 on the moon's
 //   road      { all, red, blue, both }: GLSL run after the kit's own road surface for that world (road.js BODY: s metres
 //             along, x across, hw half width, ax, side, n1..n3 noise; sets diffuseColor, nRough, nMetal, nEmis, nBump, wetness)
-//   roadPars  GLSL declared before it
+//   roadPars  GLSL declared before it (roadUniforms: its uniforms; roadSpec: how much of the lights' glare the road keeps)
 //   env       (env, world) => changes the sky, the ground or the lights once they're up (next/env.js)
 //   envUpdate (env, dt, t, camera) => every frame, after the kit's
 //   update    (world, t, dt, mode) => every frame, for scenery that moves

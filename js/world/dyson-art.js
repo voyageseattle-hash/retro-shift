@@ -62,7 +62,7 @@ export function geodesic(f) {
 }
 
 // The collar's own skin: the road's rim profile (x from the opening's axis, y along it), set DECK under the road.
-function collarProfile() {
+export function collarProfile() {
   const K = RIM_PTS.length;
   const out = [];
   let sign = 0;

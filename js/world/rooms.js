@@ -21,6 +21,7 @@
 
 import * as THREE from '../../vendor/three.js';
 import { M, solidIn, colorForMask } from './shift.js';
+import { WAVE } from './fx.js';
 
 const PLANES = 12; // every pass uses this many clipping planes (unused ones never clip), so shaders compile once
 const _m = new THREE.Matrix4();
@@ -31,6 +32,7 @@ const _sphere = new THREE.Sphere();
 const _frustum = new THREE.Frustum();
 const _pm = new THREE.Matrix4();
 const _col = new THREE.Color();
+const _keep = new THREE.Vector3();
 
 const plane = (nx, ny, nz, px, py, pz) => {
   const n = new THREE.Vector3(nx, ny, nz).normalize();
@@ -49,7 +51,7 @@ export class Room {
     // every batched piece goes in with the cell it's in (or, near a cell's edge, with all of them)
     world.layers.auto = (p) => {
       const c = this.cellAt(p.x, p.z);
-      return this.inside(c, p.x, p.z) < 30 ? -1 : c.k;
+      return this.inside(c, p.x, p.z) < (world.layers.next ? 16 : 30) ? -1 : c.k;
     };
     this.pool = Array.from({ length: PLANES }, never);
     this.cams = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];
@@ -195,9 +197,10 @@ export class Room {
       // (a door between two stairs everyone can take is gold, the room's own colour: paradox.js)
       // (kept dim: seen edge-on, which most doors in the well are, a frame's lines all land on each other)
       const col = _col.set(p.mask === M.ALL ? 0xffc24a : colorForMask(p.mask)).multiplyScalar(0.5).getHex();
+      if (L.next) this.world.dress.portal(this.world, p);
       const ring = (r, k) => p.verts.map((v) => p.C.clone().add(v.clone().sub(p.C).multiplyScalar(r / p.r)).addScaledVector(p.n, k));
       // a thick hexagonal frame, two deep, with struts between, and a ribbon across its face
-      for (const k of [-0.8, 0.8]) {
+      if (!L.next) for (const k of [-0.8, 0.8]) {
         const A = ring(p.r, k);
         const B = ring(p.r + 1.6, k);
         for (let q = 0; q < 6; q++) {
@@ -208,19 +211,21 @@ export class Room {
           L.line(p.mask, A[q], B[q], col);
         }
       }
-      const F = ring(p.r + 1.6, -0.8);
-      const K = ring(p.r + 1.6, 0.8);
-      for (let q = 0; q < 6; q++) L.line(p.mask, F[q], K[q], col);
-      // an inner shimmer ring
-      const I = ring(p.r - 0.6, 0);
-      for (let q = 0; q < 6; q++) L.line(p.mask, I[q], I[(q + 1) % 6], 0x8a8a8a);
-      // and an architrave round the outside: one more hexagon, set back a step
-      for (const [rr, kk] of [[p.r + 3.6, -2.2]]) {
-        const S = ring(rr, kk);
-        const T = ring(rr - 1.8, kk + 1.2);
-        for (let q = 0; q < 6; q++) {
-          L.line(p.mask, S[q], S[(q + 1) % 6], col);
-          L.line(p.mask, S[q], T[q], col);
+      if (!L.next) {
+        const F = ring(p.r + 1.6, -0.8);
+        const K = ring(p.r + 1.6, 0.8);
+        for (let q = 0; q < 6; q++) L.line(p.mask, F[q], K[q], col);
+        // an inner shimmer ring
+        const I = ring(p.r - 0.6, 0);
+        for (let q = 0; q < 6; q++) L.line(p.mask, I[q], I[(q + 1) % 6], 0x8a8a8a);
+        // and an architrave round the outside: one more hexagon, set back a step
+        for (const [rr, kk] of [[p.r + 3.6, -2.2]]) {
+          const S = ring(rr, kk);
+          const T = ring(rr - 1.8, kk + 1.2);
+          for (let q = 0; q < 6; q++) {
+            L.line(p.mask, S[q], S[(q + 1) % 6], col);
+            L.line(p.mask, S[q], T[q], col);
+          }
         }
       }
       // the depth pane
@@ -247,6 +252,7 @@ export class Room {
     this.frame = frame;
     // the course's own pieces outside the batches (shards, blocks, boards): each is drawn only with its cell
     this.pieces = this.world.group.children.filter((o) => o !== this.world.layers.group).map((o) => [o, this.tagAt(o.position)]);
+    if (env.next) for (const [o] of this.pieces) if (o.userData.road) this.tagMesh(o, -1);
     scene.userData.multiRender = (raw, renderer, camera) => this.render(raw, renderer, camera);
   }
 
@@ -275,23 +281,56 @@ export class Room {
     return this.inside(c, p.x, p.z) < 25 ? -1 : c.k;
   }
 
+  // NEXT GEN: which cells a batch (in the course's own coordinates) reaches into, from the sphere round it.
+  tagMesh(o, region) {
+    o.userData.region = region;
+    if (region >= 0) return;
+    const s = o.geometry.boundingSphere;
+    o.userData.cells = this.cells.filter((c) => this.inside(c, s.center.x, s.center.z) > -s.radius).map((c) => c.k);
+  }
+
   // Which pieces of the course draw in a pass for cell k (-1: the frame and sky only).
   show(k, what) {
     const S = this.scene;
     const W = this.world.group;
     const ok = (t) => t < 0 || t === k;
+    // (NEXT GEN: a car near a door is drawn with the cells it's near, not with all of them)
+    const by = (p) => (this.env.next && k >= 0 && (p.x || p.y || p.z) ? this.inside(this.cells[k], p.x, p.z) > -25 : ok(this.tagAt(p)));
     for (let q = 0; q < S.children.length; q++) {
       const o = S.children[q];
-      if (o === this.env.group) o.visible = what === 'sky';
-      else if (o === this.frame) o.visible = what === 'frame';
-      else o.visible = what === 'world' && this.vis[q] && (o === W || ok(this.tagAt(o.position)));
+      if (o === this.env.group) o.visible = what === 'sky' || !!this.env.next; // (the lights are in it)
+      else if (o === this.frame) o.visible = what === 'frame' && !this.env.mapping; // (not on NEXT GEN's mini map: its walls are solid)
+      else o.visible = what === 'world' && this.vis[q] && (o === W || by(o.position));
     }
     if (what !== 'world') return;
-    for (const o of this.world.layers.group.children) o.visible = o.userData.region == null || ok(o.userData.region);
-    for (const [o, t] of this.pieces) o.visible = this.pvis.get(o) && ok(t);
+    const has = (o, t) => (o.userData.cells ? o.userData.cells.includes(k) : t == null || ok(t));
+    for (const o of this.world.layers.group.children) o.visible = has(o, o.userData.region);
+    for (const [o, t] of this.pieces) o.visible = this.pvis.get(o) && (o.userData.cells ? has(o, t) : by(o.position));
+  }
+
+  // Through a door only a little of the next stair shows: leave out the batches that are wholly outside it.
+  cull(list, planes) {
+    for (const o of list) {
+      const s = o.geometry?.boundingSphere;
+      if (s && o.visible && !o.matrixAutoUpdate) o.visible = planes.every((p) => p.distanceToPoint(s.center) > -s.radius);
+    }
+  }
+
+  // The room's frame from cell c. It stands in the room's own coordinates, so the shift ring's middle goes there too.
+  drawFrame(raw, camera, c, planes = null) {
+    for (const o of this.frame.children) o.visible = true;
+    if (planes) this.cull(this.frame.children, planes);
+    const W = WAVE.uWaveC.value;
+    _keep.copy(W);
+    W.applyMatrix4(c.T);
+    this.world.dress.lamps3d?.(false);
+    raw(this.scene, this.setCam(this.cams[0], camera, c.T));
+    this.world.dress.lamps3d?.(true);
+    W.copy(_keep);
   }
 
   render(raw, renderer, camera) {
+    const next = this.env.next ? this.env : null;
     const S = this.scene;
     const vis = (this.vis = S.children.map((o) => o.visible));
     const lvis = this.world.layers.group.children.map((o) => o.visible);
@@ -309,9 +348,17 @@ export class Room {
     try {
       // the sky, turned with the room
       _m.makeTranslation(E.x, E.y, E.z).multiply(_m2.makeRotationFromQuaternion(cc.rot)).multiply(new THREE.Matrix4().makeTranslation(-E.x, -E.y, -E.z));
-      this.show(-1, 'sky');
-      renderer.clippingPlanes = this.planes([]);
-      raw(S, this.setCam(C1, camera, _m));
+      if (next) {
+        // (solid walls all round: no sky to draw. The shadows are the stair's you're on, drawn once, with its pass.)
+        S.updateMatrixWorld();
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = !next.shadowed; // (the first frame's first pass needs a map to read)
+        next.shadowed = true;
+      } else {
+        this.show(-1, 'sky');
+        renderer.clippingPlanes = this.planes([]);
+        raw(S, this.setCam(C1, camera, _m));
+      }
       S.background = null;
       S.matrixWorldAutoUpdate = false;
       // the portals in view
@@ -337,11 +384,22 @@ export class Room {
         }
         // the sky as it is from the other cell
         _m.makeTranslation(E.x, E.y, E.z).multiply(_m2.makeRotationFromQuaternion(other.rot)).multiply(new THREE.Matrix4().makeTranslation(-E.x, -E.y, -E.z));
-        this.show(-1, 'sky');
-        renderer.clippingPlanes = this.planes(open.map((pl) => pl.clone().applyMatrix4(_m)));
-        raw(S, this.setCam(C1, camera, _m));
+        if (next) {
+          // the room's walls as they stand from the other stair, past the door only
+          const door = p.plane.clone();
+          if (into < 0) door.negate();
+          this.show(-1, 'frame');
+          const edges = [...open, door].map((pl) => pl.clone().applyMatrix4(other.T));
+          renderer.clippingPlanes = this.planes(edges);
+          this.drawFrame(raw, camera, other, edges);
+        } else {
+          this.show(-1, 'sky');
+          renderer.clippingPlanes = this.planes(open.map((pl) => pl.clone().applyMatrix4(_m)));
+          raw(S, this.setCam(C1, camera, _m));
+        }
         // the next stair, carrying straight on, in the opening only
         this.show(other.k, 'world');
+        if (next) this.cull(this.world.layers.group.children, open);
         renderer.clippingPlanes = this.planes([...other.planes, ...open]);
         raw(S, camera);
         // and the pane that keeps everything behind the door out of it
@@ -354,7 +412,8 @@ export class Room {
       if (this.frame) {
         this.show(-1, 'frame');
         renderer.clippingPlanes = this.planes([]);
-        raw(S, this.setCam(C1, camera, cc.T));
+        if (next) this.drawFrame(raw, camera, cc);
+        else raw(S, this.setCam(C1, camera, cc.T));
       }
       // every cell, turned into its place
       for (const c of this.cells) {
@@ -365,6 +424,7 @@ export class Room {
         }
         this.show(c.k, 'world');
         renderer.clippingPlanes = this.planes(c.planes);
+        if (next && c === cc) renderer.shadowMap.needsUpdate = true;
         if (c === cc) raw(S, camera);
         else raw(S, this.setCam(C1, camera, _m.multiplyMatrices(c.Ti, cc.T)));
       }
@@ -374,6 +434,7 @@ export class Room {
       for (const [o] of this.pieces) o.visible = this.pvis.get(o);
       S.background = bg;
       S.matrixWorldAutoUpdate = true;
+      renderer.shadowMap.autoUpdate = true;
       renderer.autoClear = autoClear;
       renderer.clippingPlanes = clip;
     }

@@ -7,7 +7,7 @@ import { KIND } from './shade.js';
 const _c = new THREE.Color();
 const TAU = Math.PI * 2;
 const UP = [0, 1, 0];
-const STRIDE = 17; // position 3, normal 3, colour 3, aM 4, aU 4
+export const STRIDE = 17; // position 3, normal 3, colour 3, aM 4, aU 4
 
 export class Geo {
   constructor() {

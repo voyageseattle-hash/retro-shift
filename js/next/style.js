@@ -9,7 +9,7 @@ const forced = new URLSearchParams(location.search).get('style'); // ?style=next
 
 // Which courses race in NEXT GEN: the ones dressed for it (js/next/courses.js). The rest race in CLASSIC whatever the setting
 // says, and so do the ones still being built, unless the address asks for them with ?style=next.
-const BUILDING = ['mobius', 'mirror', 'dream', 'relativity', 'dyson', 'tesseract'];
+const BUILDING = [];
 export const dressed = (id) => id in DRESS && (forced === 'next' || !BUILDING.includes(id));
 
 export const STYLE = {
