@@ -175,7 +175,7 @@ export function nextPipe(world, P, W) {
       for (let q = 0; q < BANDS; q++) {
         const a = q / BANDS, b = (q + 1) / BANDS;
         const uv = [[u0, a * (ei - hw)], [u1, a * (ej - hw)], [u1, b * (ej - hw)], [u0, b * (ei - hw)]];
-        const shade = q > 6 ? [0.05, 0.035, 0.085] : s < 0 ? [0.10, 0.032, 0.04] : [0.03, 0.05, 0.11];
+        const shade = q > 6 ? [0.10, 0.06, 0.19] : s < 0 ? [0.24, 0.05, 0.06] : [0.05, 0.11, 0.26];
         G.mat(shade, 0.34, 0.6, 0, KIND.PANEL, q * 0.13 + 0.1);
         G.quad(p(i, ei, a, s, -0.02), p(j, ej, a, s, -0.02), p(j, ej, b, s, -0.02), p(i, ei, b, s, -0.02), null, uv);
         // the shell outside
@@ -192,7 +192,7 @@ export function nextPipe(world, P, W) {
     }
     // ribs, each with its light
     if (k % 6 === 0 && P.warpK[i] > 0.05) {
-      const steps = 30, T = axes(P, i, 0).t;
+      const steps = 30;
       for (let q = 0; q < steps; q++) {
         const l0 = -ei + (2 * ei * q) / steps, l1 = -ei + (2 * ei * (q + 1)) / steps, mid = (l0 + l1) / 2;
         if (Math.abs(mid) < hw) continue;
@@ -200,8 +200,8 @@ export function nextPipe(world, P, W) {
         G.mat(TRIM.map((x) => x * 0.5), 0.3, 0.95);
         G.beam(A, B, 0.12, 0.2);
         const C = arr(P.wpoint(i, l0, 0.16, V())), D = arr(P.wpoint(i, l1, 0.16, V()));
-        G.mat(side3(mid, ei), 0.4, 0, 1.8);
-        G.quad(add(C, T, -0.08), add(D, T, -0.08), add(D, T, 0.08), add(C, T, 0.08));
+        G.mat(side3(mid, ei), 0.4, 0, 2);
+        G.beam(C, D, 0.13, 0.1);
       }
     }
     // the ceiling's racing line, there only in RED

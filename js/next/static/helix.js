@@ -6,7 +6,7 @@
 import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
 import { KIND, NEXT, SKY_GLSL, patchNext } from '../shade.js';
-import { Geo, LOOK, arr } from '../geo.js';
+import { Geo, LOOK } from '../geo.js';
 
 const TAU = Math.PI * 2;
 const TOP = 122; // where the shaft ends and the crown begins
@@ -59,7 +59,6 @@ function strand(world, C, y0, mask, wk, a0) {
   const fr = F.map((_, k) => frame(k));
   const X = 1.7, Y = 2.7, c = 0.7, g = 0.62;
   const sec = [[-X, -Y + c], [-X, -g], [-X + 0.3, -g], [-X + 0.3, g], [-X, g], [-X, Y - c], [-X + c, Y], [X - c, Y], [X, Y - c], [X, g], [X - 0.35, g], [X - 0.35, -g], [X, -g], [X, -Y + c], [X - c, -Y], [-X + c, -Y]];
-  // in lengths, so what's out of sight isn't drawn from across the sea
   const G = L.g(mask, C[0], C[1]);
   const base = red ? [LACQUER, 0.24, 0.5, 0, KIND.PANEL, 0.3] : [GLASS, 0.14, 0.7, 0, KIND.PANEL, 0.7];
   const lit = [red ? LOOK.red.light : LOOK.blue.light, 0.4, 0, 1.6];
@@ -116,7 +115,7 @@ function shaft(world, C, y0, mask, face) {
         G.prism(c[0], c[2], out, a + 1.8, b - 1.8, { smooth: true });
         G.mat(trim, 0.24, 1);
         for (const y of [a + 1.8, b - 2.4]) G.prism(c[0], c[2], out, y, y + 0.7, { s0: 1.12, s1: 1.12, smooth: true });
-        G.mat(red ? K.hot : K.hot, 0.4, 0, 2);
+        G.mat(K.hot, 0.4, 0, 2);
         for (let q = 0; q < 3; q++) { const y = a + 3.6 + q * (H - 7) * 0.5; G.prism(c[0], c[2], out, y - 0.22, y + 0.22, { s0: 1.03, s1: 1.03, smooth: true, cap: false }); }
       } else if (h > 0.4) {
         // louvres over a lit bay
@@ -137,7 +136,6 @@ function shaft(world, C, y0, mask, face) {
       }
     }
     // the collar
-    const out = Array.from({ length: N }, (_, q) => [Math.cos(ang(q)), Math.sin(ang(q))]);
     for (let k = 0; k < N; k++) {
       const wk = face(k), trim = wk === 'red' ? [0.30, 0.09, 0.04] : [0.16, 0.22, 0.32];
       const p = (e, r, y) => at(C, ang(k + e), r, y), nn = [Math.cos(ang(k + 0.5)), 0, Math.sin(ang(k + 0.5))];
@@ -150,7 +148,6 @@ function shaft(world, C, y0, mask, face) {
       G.mat(LOOK[wk].light, 0.4, 0, 1.3);
       G.quad(p(0.1, rb + 0.8, b - 1.46), p(0.9, rb + 0.8, b - 1.46), p(0.9, rb + 1.5, b - 1.3), p(0.1, rb + 1.5, b - 1.3), [0, -1, 0]);
     }
-    void out;
   }
   // the ribs, standing well proud of the glass, each with a line of light down its nose
   for (let k = 0; k < N; k++) {
@@ -185,7 +182,7 @@ function crown(G, C, face) {
     }
   }
   // the needle: stepped, collared
-  const red = face(0) === 'red', K = LOOK[face(0)], Q = LOOK[face(6)] === K ? LOOK[face(3)] : LOOK[face(6)];
+  const K = LOOK[face(0)], Q = LOOK[face(6)] === K ? LOOK[face(3)] : LOOK[face(6)];
   const steps = [[0, 15, 12], [16, 10, 8.4], [40, 7, 5.4], [70, 4.2, 2.6], [SPIRE - TOP, 0.5, 0.5]];
   for (let q = 0; q < steps.length - 1; q++) {
     const [y, r, r1] = steps[q], y1 = steps[q + 1][0], W = q % 2 ? K : Q, isRed = W === LOOK.red;
@@ -196,7 +193,6 @@ function crown(G, C, face) {
     G.mat(W.hot, 0.4, 0, 2.8);
     G.prism(C[0], C[1], ring(24, r + 1.7), TOP + y + 0.6, TOP + y + 1.0, { smooth: true, cap: false });
   }
-  void red;
 }
 
 // Landing decks, turn about between the worlds: a dish round the shaft with a lit rim and craft parked on it.
@@ -409,4 +405,3 @@ function envUpdate(E) {
 }
 
 export default { decor, env, envUpdate, columns: false };
-void arr;
