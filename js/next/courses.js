@@ -24,6 +24,11 @@
 import layered from './signal/layered.js';
 import tunnels from './signal/tunnels.js';
 import orbital from './signal/orbital.js';
+import voidField from './static/void.js';
+import helix from './static/helix.js';
+import fractal from './static/fractal.js';
+import lattice from './static/lattice.js';
+import ruins from './static/ruins.js';
 import mobius from './paradox/mobius.js';
 import mirror from './paradox/mirror.js';
 import dream from './paradox/dream.js';
@@ -34,6 +39,8 @@ import tesseract from './paradox/tesseract.js';
 export const DRESS = {
   // SIGNAL CUP
   core: {}, layered, tunnels, orbital, city: { floor: 'city', haze: 0.0017, dense: true },
+  // STATIC CUP
+  void: voidField, helix, fractal, lattice, ruins,
   // PARADOX CUP and HYPERCUBE
   mobius, mirror, dream, relativity, dyson, tesseract,
 };

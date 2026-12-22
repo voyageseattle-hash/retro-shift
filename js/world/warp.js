@@ -16,6 +16,7 @@ import { nextPipe } from '../next/parts.js';
 import * as THREE from '../../vendor/three.js';
 import { M, RED, COLORS } from './shift.js';
 import { smoothstep } from '../core/util.js';
+import { nextScrew } from '../next/routes.js';
 
 export const PIPE = 1;
 export const SCREW = 2;
@@ -98,6 +99,7 @@ export function buildWarps(world) {
   for (const W of world.warps) {
     const P = W.path;
     if (W.kind === PIPE) (L.next ? nextPipe : buildPipe)(world, L, P, W);
+    else if (L.next) nextScrew(world, P, W);
     else buildScrew(world, L, P, W);
   }
 }
