@@ -51,11 +51,16 @@ export class NextLayers extends Layers {
   }
   // The builder for a world at a place.
   g(mask, x = 0, z = 0) {
-    const key = `${mask}|${Math.floor(x / CELL)}|${Math.floor(z / CELL)}`;
+    // (the Escher room, rooms.js: a piece belongs to its stair's cell; one near a cell's edge goes in a map square, and
+    // build() works out which cells that reaches)
+    const region = this.region < 0 && this.auto ? this.auto({ x, z }) : this.region;
+    const S = !this.auto ? CELL : region < 0 ? 90 : 1e4;
+    const key = `${mask}|${Math.floor(x / S)}|${Math.floor(z / S)}|${region}`;
     let g = this.geos.get(key);
     if (!g) {
       this.geos.set(key, (g = new Geo()));
       g.mask = mask;
+      g.region = region;
     }
     return g;
   }
@@ -219,6 +224,7 @@ export class NextLayers extends Layers {
       o.userData.mask = G.mask;
       o.castShadow = o.receiveShadow = true;
       o.matrixAutoUpdate = false;
+      this.world.room?.tagMesh(o, G.region);
       this.count += G.n / 3;
       this.meshes.push(o);
       this.group.add(o);
