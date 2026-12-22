@@ -11,6 +11,7 @@ import { bakeSkies } from '../env.js';
 import { ToyGeo, toyMaterial, T, PAINT } from './kit.js';
 
 const HALF = 1300, HEIGHT = 2300, WALL_GAP = 140;
+const DETAIL = 14; // the furniture is drawn in room units: its grain and weave are this many times a car's
 const SOLID = () => ({ uFrom: { value: 1 }, uTo: { value: 1 }, uLv: { value: 1 } });
 
 // The room round a course: k its scale, at the course's place in it (room units), fy the floor's height, hx/hz half the top.
@@ -94,11 +95,12 @@ const SHELL_FRAG = `
       gloss = 0.10 * st + 0.55 * foil;
       c = mix(c, vec3(0.62, 0.42, 0.20), foil * 0.75);
       // panelling below, a rail at its top and a cornice at the ceiling
+      // the corners and the foot of the wall lie in shade
       float wain = 330.0;
       if (y < wain) {
         vec2 p = vec2(abs(fract(u / 190.0) - 0.5) * 190.0, abs(y - 185.0));
         float in1 = max(p.x - 72.0, p.y - 92.0);
-        c = vec3(0.40, 0.36, 0.33) * (1.0 - 0.45 * line(in1, 3.0)) * (in1 < 0.0 ? 0.9 : 1.0);
+        c = vec3(0.27, 0.235, 0.21) * (1.0 - 0.45 * line(in1, 3.0)) * (in1 < 0.0 ? 0.9 : 1.0);
         c *= 1.0 + 0.5 * line(in1 + 7.0, 2.0);
         c *= 1.0 - 0.6 * line(y - 52.0, 2.0);
         gloss = 0.16;
@@ -136,7 +138,11 @@ const SHELL_FRAG = `
     // ---- light: each window on its own side, a floor lamp's warmth low down, dusk everywhere
     vec3 sunL = normalize(vec3(uSunDir.x, 0.35, uSunDir.z)), moonL = normalize(vec3(uMoonDir.x, 0.45, uMoonDir.z));
     vec3 L = warm * (0.30 + 1.0 * max(dot(n, sunL), 0.0)) + cold * (0.34 + 1.0 * max(dot(n, moonL), 0.0)) + vec3(0.05, 0.03, 0.07);
-    c *= L * mix(1.15, 0.55, smoothstep(0.0, uH, vP.y));
+    c *= L * mix(1.1, 0.42, smoothstep(0.0, uH * 0.9, vP.y));
+    // shade gathers where walls meet
+    vec3 q3 = vec3(uR - abs(vP.x), min(vP.y, uH - vP.y), uR - abs(vP.z));
+    float near2 = q3.x + q3.y + q3.z - max(q3.x, max(q3.y, q3.z)) - min(q3.x, min(q3.y, q3.z));
+    c *= 0.38 + 0.62 * smoothstep(0.0, 420.0, near2);
     if (gloss > 0.0) {
       vec3 r = reflect(V, n);
       float f = 0.06 + 0.94 * pow(1.0 - max(dot(-V, n), 0.0), 5.0);
@@ -217,6 +223,11 @@ const FURNITURE = {
     G.box(x, 105, z, 680, 90, 500, 0, 8);
     G.mat(PAINT.white, 0.9, 0, 0, T.FELT);
     G.box(x, h - 115, z, 650, 225, 470, 0, 40);
+    // the blanket, turned back at the pillows and hanging over the sides
+    G.mat(PAINT.cherry, 0.9, 0, 0, T.CHECK, 0.4, 3);
+    G.box(x - 60, h - 86, z, 552, 186, 494, 0, 34);
+    G.mat(PAINT.cream, 0.9, 0, 0, T.FELT);
+    G.box(x + 196, h - 60, z, 60, 142, 500, 0, 26);
     G.mat(PAINT.wood, 0.28, 0, 0, T.WOOD, 0.8);
     G.box(x + 350, h / 2 + 130, z, 36, h + 260, 520, 0, 10);
     G.mat(PAINT.white, 0.9, 0, 0, T.FELT);
@@ -323,7 +334,7 @@ function furnish(G, P) {
   G.mat(PAINT.chrome, 0.15, 1, 0, T.METAL);
   G.lathe(l, [[100, 0], [70, 150], [48, 190], [78, 240]]);
   G.lathe(l, [[72, 760], [46, 850], [26, 950], [0, 952]]);
-  G.mat([1, 0.22, 0.10], 0.1, 0, 1.4, T.LAMP);
+  G.mat([1, 0.16, 0.06], 0.1, 0, 0.12, T.CANDY);
   G.lathe(l, [[78, 240], [100, 420], [96, 520], [72, 760]]);
   // a beach ball and a stack of alphabet blocks, left on the floor
   if (clear(-250, 900)) for (let q = 0; q < 6; q++) {
@@ -349,12 +360,63 @@ function windowsFor(P, dirs) {
   });
 }
 
+// Light falling in through the windows: sheets of lit dust, one behind each column of panes, there with their own world.
+function beams(P, win, dirs, sill) {
+  const pos = [], at = [];
+  win.forEach((w, i) => {
+    const xw = w.x < 1.5, s = w.x === 0 || w.x === 2 ? 1 : -1;
+    // (steeper than the sun really stands, or they'd run straight through the course)
+    const d = new THREE.Vector3(-dirs[i].x, -0.42 - 0.1 * i, -dirs[i].z).normalize();
+    const n = 5;
+    for (let q = 0; q < n; q++) for (const slab of [0, 1]) {
+      const u = w.y + ((q + 0.5) / n - 0.5) * 2 * w.z * 0.94, hw = (w.z / n) * 0.72;
+      const top = Math.min(HEIGHT - 150, sill + 1000), L = 1500;
+      const p = (e, y) => (xw ? new THREE.Vector3(s * (HALF - 8), y, u + e) : new THREE.Vector3(u + e, y, s * (HALF - 8)));
+      // two sheets a column, crossed, so there's always one to see
+      const [a, b] = slab ? [p(-hw, sill), p(hw, top)] : [p(-hw, top), p(hw, sill)];
+      const a2 = a.clone().addScaledVector(d, L), b2 = b.clone().addScaledVector(d, L);
+      for (const [v, x, y] of [[a, 0, 0], [b, 1, 0], [b2, 1, 1], [a, 0, 0], [b2, 1, 1], [a2, 0, 1]]) {
+        pos.push(v.x, v.y, v.z);
+        at.push(x, y, i);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aB', new THREE.Float32BufferAttribute(at, 3));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { ...NEXT }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, clipping: true,
+    vertexShader: `
+      #include <clipping_planes_pars_vertex>
+      attribute vec3 aB; varying vec3 vB, vWP;
+      void main(){ vB = aB; vec4 w = modelMatrix * vec4(position, 1.0); vWP = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: `
+      #include <clipping_planes_pars_fragment>
+      varying vec3 vB, vWP; uniform sampler2D uNoise; uniform float uTime, uSunW, uMoonW;
+      void main(){
+        #include <clipping_planes_fragment>
+        float x = 1.0 - abs(vB.x * 2.0 - 1.0);
+        float a = smoothstep(0.0, 0.7, x) * pow(1.0 - vB.y, 1.6) * smoothstep(0.0, 0.03, vB.y);
+        float dust = texture2D(uNoise, vWP.xy * 0.0016 + uTime * vec2(0.0016, 0.0011)).r;
+        a *= 0.35 + 1.1 * dust;
+        a *= smoothstep(30.0, 420.0, distance(vWP, cameraPosition)); // (nothing hangs right in front of the eye)
+        vec3 c = mix(vec3(1.0, 0.30, 0.08) * uSunW, vec3(0.10, 0.38, 1.0) * uMoonW, step(0.5, vB.z));
+        gl_FragColor = vec4(c * a * 0.075, 1.0);
+      }`,
+  }));
+  m.renderOrder = 3;
+  m.frustumCulled = false;
+  return m;
+}
+
 // next/courses.js `env` for a TOYBOX course. o.top: false if the course lays its own ground; o.haze.
 export function roomEnv(env, world, spot, o = {}) {
   const P = (world.roomPlan = roomPlan(world, spot, env.center));
   env.floor.visible = false;
   env.floor.material.visible = false; // (endMap turns the mesh back on)
-  NEXT.uHaze.value = env.haze = o.haze ?? 0.00042;
+  NEXT.uHaze.value = env.haze = o.haze ?? 0.00026;
   const R = new THREE.Group();
   R.position.set(env.center.x - P.at[0] * P.k, P.fy, env.center.z - P.at[1] * P.k);
   R.scale.setScalar(P.k);
@@ -373,9 +435,11 @@ export function roomEnv(env, world, spot, o = {}) {
   }));
   shell.renderOrder = -8;
   R.add(shell);
+  R.add(beams(P, win, [env.sunDir, env.moonDir], sill));
   const per = SOLID();
   const G = new ToyGeo();
   furnish(G, P);
+  for (let i = 0; i < G.n; i++) for (const q of [13, 14]) G.a[i * 17 + q] /= DETAIL;
   R.add(new THREE.Mesh(G.buffer(), toyMaterial(per, true)));
   // ---- the top the course stands on, and the piece of furniture under it
   if (o.top !== false) {
@@ -397,5 +461,5 @@ export function roomEnv(env, world, spot, o = {}) {
 }
 
 // A course's entry: the bedroom, and nothing of the city's (no skyline, lamp standards or columns).
-export const TOYBOX = (spot, o = {}) => ({ skyline: false, lamps: false, columns: false, floor: false, haze: o.haze ?? 0.00042, env: (env, world) => roomEnv(env, world, spot, o) });
+export const TOYBOX = (spot, o = {}) => ({ skyline: false, lamps: false, columns: false, floor: false, haze: o.haze ?? 0.00026, env: (env, world) => roomEnv(env, world, spot, o) });
 void M; void BOTH; void RED; void BLUE;

@@ -9,7 +9,7 @@
 import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
 import { Geo, cross, norm, sub, len } from '../geo.js';
-import { patchNext } from '../shade.js';
+import { patchNext, SHINE } from '../shade.js';
 import { worldOf } from '../layers.js';
 
 const TAU = Math.PI * 2;
@@ -122,7 +122,7 @@ const BODY = `
 
 export function toyMaterial(per, neutral) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
-  return patchNext(m, { per, key: 'toy', vertPars: VPARS, vert: 'vM = aM; vUv2 = aU.xy; vSd = aU.zw;', pars: PARS, body: BODY, neutral });
+  return patchNext(m, { per, key: 'toy', vertPars: VPARS, vert: 'vM = aM; vUv2 = aU.xy; vSd = aU.zw;', pars: PARS, body: BODY, neutral, specK: SHINE });
 }
 
 // The shared shapes (box, beam, prism, sweep), plus round ones.
