@@ -7,7 +7,7 @@ import { SIZE, FRAME } from '../../world/slidepuzzle.js';
 import { M } from '../../world/shift.js';
 import { arr } from '../geo.js';
 import { T, PAINT, WORLD } from './kit.js';
-import { STICK, toyBlock } from './tiles-board.js';
+import { STICK, grain, toyBlock } from './tiles-board.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
@@ -103,7 +103,9 @@ export function bed(rig, K, L, Q) {
     for (const z of [z0, (z0 + z1) / 2, z1]) {
       const G = K.g(M.ALL, x, z), top = rise(z) + 22;
       G.mat(PAINT.wood, 0.2, 0, 0, T.WOOD, 0.3);
+      const n0 = G.n;
       G.lathe([x, y, z], [[11, 0], [11, 44], [8, 50], [10.5, 58], [8.5, 66], [9.5, top * 0.6], [8, top - 14], [11, top - 8], [11, top]], { n: 22 });
+      grain(G, n0, 0.14, true);
       G.mat(PAINT.brass, 0.15, 1, 0, T.METAL);
       G.lathe([x, y + top, z], [[8, 0], [6, 2], [11, 9], [11.5, 13], [7, 20], [0, 23]], { n: 22 });
     }
@@ -112,7 +114,9 @@ export function bed(rig, K, L, Q) {
       const z = z0 + ((z1 - z0) * (i + 0.5)) / n, h = rise(z) + 3, d = ((z1 - z0) / n) * 0.62;
       const G = K.g(M.ALL, x, z);
       G.mat(PAINT.wood, 0.22, 0, 0, T.WOOD, (i * 0.37) % 1);
+      const n0 = G.n;
       G.box(x, y + (h + 28) / 2, z, 4.5, h - 28, d, 0, 0.8);
+      grain(G, n0, 0.16, true);
       if (i % 3 === 1) {
         G.mat(PAINT.brass, 0.2, 1, 0, T.METAL);
         G.lathe([x - 2.2, y + 104, z], [[4.4, 0], [4.0, 0.8], [2.2, 1.4], [0, 1.6]], { n: 18, axis: [-1, 0, 0] });
@@ -120,10 +124,11 @@ export function bed(rig, K, L, Q) {
     }
     const fr = [];
     for (let i = 0; i <= 40; i++) { const z = z0 + ((z1 - z0) * i) / 40; fr.push({ p: [x, y + rise(z) + 4, z], s: [1, 0, 0], t: [0, 1, 0] }); }
-    const G = K.g(M.ALL, x, SIZE / 2), sec = [[-6, -5], [-6, 2], [-3.5, 6], [3.5, 6], [6, 2], [6, -5]];
+    const G = K.g(M.ALL, x, SIZE / 2), n0 = G.n, sec = [[-6, -5], [-6, 2], [-3.5, 6], [3.5, 6], [6, 2], [6, -5]];
     G.sweep(fr, sec, { base: [PAINT.wood, 0.18, 0, 0, T.WOOD, 0.6] });
     G.mat(PAINT.wood, 0.2, 0, 0, T.WOOD, 0.8);
     G.box(x, y + 25, SIZE / 2, 9, 16, z1 - z0, 0, 1.5);
+    grain(G, n0, 0.16);
   }
 
   // ---- two pillows against it, piped one in each world's colour
@@ -163,12 +168,10 @@ export function bed(rig, K, L, Q) {
     for (const [k, mask, C] of [[-1, M.R, WORLD.red], [1, M.B, WORLD.blue]]) {
       const B = K.g(mask, bx, bz);
       B.mat(C.paint, 0.5, 0, 0.06, T.FELT);
-      const c = at(k * 9, 64, 22);
       sheet(B, 14, 10, (i, j) => {
         const f = i / 14, a = (j / 10) * TAU, r = 1.4 + 6.4 * f ** 0.8 * (f > 0.86 ? 1 - ((f - 0.86) / 0.14) * 0.35 : 1);
         return at(k * (1 + f * 16), 64 + Math.sin(a) * r, 22 + Math.cos(a) * r * 0.42);
       }, k);
-      void c;
       egg(B, at(k * 1.2, 64, 23), 2.2 * u, 3.2 * u, 2.6 * u, yaw, 12, 8);
     }
   }

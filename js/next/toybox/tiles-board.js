@@ -5,10 +5,10 @@ import * as THREE from '../../../vendor/three.js';
 import { TILE, SIZE, FRAME, DX, DZ, cellX, cellZ, mouthCell } from '../../world/slidepuzzle.js';
 import { M, RED, BLUE, BOTH } from '../../world/shift.js';
 import { REFL } from '../../world/fx.js';
-import { patchNext, LENS_TINT, NEXT } from '../shade.js';
+import { patchNext, NEXT } from '../shade.js';
 import { roadMaterial } from '../road.js';
 import { arr } from '../geo.js';
-import { toys, T, PAINT, WORLD, paintOf } from './kit.js';
+import { toys, T, PAINT, WORLD } from './kit.js';
 import { bed } from './tiles-bed.js';
 
 const { HW } = FRAME;
@@ -98,14 +98,14 @@ function faceMaterial(uSolved) {
       float band = smoothstep(0.4395, 0.4405, e), wire = smoothstep(0.0022, 0.0012, abs(e - 0.440)) + smoothstep(0.0009, 0.0004, abs(r - 0.12) - 0.0012);
       en = mix(en, vec3(0.045, 0.022, 0.016), band);
       float num = gilt(bm.r), ink = gilt(bm.b), mark = gilt(bm.g * 1.15) * (1.0 - band);
-      en = mix(en, vec3(0.05, 0.018, 0.012), max(ink, mark * 0.0));
+      en = mix(en, vec3(0.05, 0.018, 0.012), ink);
       float gold = clamp(max(max(num, mark), wire), 0.0, 1.0);
-      diffuseColor.rgb = mix(en, vec3(0.86, 0.50, 0.15), gold);
-      nMetal = gold;
+      diffuseColor.rgb = mix(en, vec3(0.95, 0.56, 0.14) * (0.8 + 0.4 * nz.g), gold);
+      nMetal = gold * 0.5;
       nRough = mix(0.09 + 0.10 * nz.r, 0.24 + 0.20 * nf.r, gold);
       // the inlay's edge catches the light
       nBump += (viewMatrix * vec4(dFdx(bm.r) + dFdx(bm.g), 0.0, dFdy(bm.r) + dFdy(bm.g), 0.0)).xyz * 0.5;
-      nEmis += vec3(1.0, 0.52, 0.14) * gold * uSolved;`,
+      nEmis += vec3(1.0, 0.46, 0.10) * gold * (0.055 + uSolved);`,
     light: `
       if (uReflK > 0.0) {
         vec2 uv = vRf.xy / vRf.w + (nz.ba - 0.5) * 0.008;
@@ -225,6 +225,16 @@ export function toyBlock(G, Q, x, y0, z, s, yaw, rc, paint = PAINT.cream) {
   Q.quad(P(h, -k, k), P(h, -k, -k), P(h, k, -k), P(h, k, k), rc);
   Q.quad(P(-h, -k, -k), P(-h, -k, k), P(-h, k, k), P(-h, k, -k), rc);
   Q.quad(P(-k, h, k), P(k, h, k), P(k, h, -k), P(-k, h, -k), rc);
+}
+
+// Wood on a big piece: its grain drawn k times larger, and turned to run up it.
+const STRIDE = 17; // (numbers a corner: geo.js)
+export function grain(G, from, k = 0.2, turn = false) {
+  for (let i = from; i < G.n; i++) {
+    const o = i * STRIDE + 13, u = G.a[o], v = G.a[o + 1];
+    G.a[o] = (turn ? v : u) * k;
+    G.a[o + 1] = (turn ? u : v) * k;
+  }
 }
 
 // ------------------------------------------------------------------ roads
@@ -371,7 +381,7 @@ export function buildBoard(rig) {
   hole(rig, L, K, D);
   gates(rig, K);
   for (let k = 1; k <= 15; k++) tile(rig, rig.tiles[k], K, D, faces, prints);
-  arches(rig, K, L);
+  arches(rig, K);
   bed(rig, K, L, Q);
   const all = Q.mesh(prints);
   all.frustumCulled = false;
@@ -482,8 +492,8 @@ function hole(rig, L, K, D) {
       G.box(x, y + 0.12, z, DX[s] ? 0.7 : r * 2 - 1, 0.5, DX[s] ? r * 2 - 1 : 0.7, 0, 0.1);
     }
   }, { shadow: false }));
-  const glow = new THREE.PointLight(0xffb060, 900, 95, 1.7);
-  glow.position.set(0, DEPTH + 5, 0);
+  const glow = new THREE.PointLight(0xffb060, 130, 80, 1.3);
+  glow.position.set(0, -2, 0);
   pl.group.add(glow);
   rig.wellLight = glow;
   // ---- the cracks: fixed narrow lanes under the level of the tiles, the last stretch with rails of its own
@@ -614,7 +624,7 @@ function arrowMat(rig) {
 }
 
 // ---- a turned archway over each mouth; under its lintel, a lens's lamps while it's open to that lens
-function arches(rig, K, L) {
+function arches(rig, K) {
   rig.lamps = [];
   for (const { gate } of rig.slips) {
     const { side, idx } = gate, cell = mouthCell(side, idx);
@@ -625,8 +635,10 @@ function arches(rig, K, L) {
     for (const s of [-1, 1]) {
       const x = mx + tx * s * reach, z = mz + tz * s * reach;
       G.mat(PAINT.wood, 0.2, 0, 0, T.WOOD, idx * 0.2 + side * 0.05);
+      const n0 = G.n;
       G.box(x, (DEPTH + 1.8) / 2, z, 2.4, 1.8 - DEPTH, 2.4, yaw, 0.2);
       G.lathe([x, 1.8, z], [[1.0, 0], [1.25, 0.5], [0.8, 1.1], [0.72, 2], [1.05, 4], [1.0, 5.4], [0.7, 6.6], [1.15, 7.2], [0.9, 7.7], [1.1, 8.2]], { n: 14 });
+      grain(G, n0, 0.7, true);
       G.mat(PAINT.brass, 0.18, 1, 0, T.METAL);
       G.lathe([x, 1.7, z], [[1.45, 0], [1.45, 0.3], [1.2, 0.42]], { n: 14 });
       G.sphere(x, top + 1.7, z, 1.15, 14);
@@ -650,7 +662,6 @@ function arches(rig, K, L) {
     }
     rig.lamps.push({ gate, set });
   }
-  void L;
 }
 
 const _c = new THREE.Color(), WARM = new THREE.Color(1, 0.62, 0.16);
@@ -691,4 +702,3 @@ function animate(rig, t) {
   rig.puffs.position.y = Math.sin(t * 3.1) * 0.12;
 }
 const _w = new THREE.Color(1, 1, 1);
-void LENS_TINT; void paintOf;

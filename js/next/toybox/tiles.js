@@ -9,8 +9,6 @@ export default {
   ...TOYBOX('bed'),
   // (world/slidefifteen.js's rig hands itself over here in place of drawing its lines)
   board: buildBoard,
-  roadPars: `
-  float gilt(float m){ float w = clamp(fwidth(m) * 0.75, 0.03, 0.5); return smoothstep(0.5 - w, 0.5 + w, m); }`,
   road: {
     // the frame's top: long walnut boards under varnish, ivory and brass let into them
     all: `
@@ -29,23 +27,35 @@ export default {
       nRough = mix(nRough, 0.16 + 0.20 * gr2 + 0.3 * seam, in1);
       nMetal = line * in1;
       nBump *= 1.0 - in1;`,
-    // a tile's red road: cherry enamel between brass wires, an ivory line down it
+    // a tile's red road: cherry enamel in two tones between brass wires, a run of ivory dashes down it
     red: `
-      float fl = texture2D(uNoise, vec2(s, x) * 0.09).r;
-      float mid = stripe(ax, 0.16) * every(s / 8.0, 0.55), wire = stripe(ax - (hw - 1.0), 0.09), side2 = stripe(ax - hw * 0.5, 0.05);
-      diffuseColor.rgb = mix(vec3(0.42, 0.012, 0.014), vec3(0.60, 0.030, 0.020), fl);
-      diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(hw - 1.0, hw - 0.7, ax);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.42, 0.12), max(wire, side2));
-      nMetal = max(wire, side2); nRough = 0.10 + 0.10 * fl; wetness = 0.45;
-      nEmis = vec3(1.0, 0.09, 0.03) * stripe(ax - (hw - 0.4), 0.15) * 2.1 + vec3(1.0, 0.30, 0.12) * mid * (0.7 + 0.5 * sin(s * 0.12 - uTime * 4.0)) + vec3(0.5, 0.015, 0.008) * 0.10;`,
-    // and its blue one: cobalt enamel, chrome wires
+      float fl = texture2D(uNoise, vec2(s, x) * 0.09).r, ch = texture2D(uNoise, vec2(s, x) * 0.35).r;
+      float inn = 1.0 - smoothstep(hw - 1.06, hw - 1.02, ax);
+      // arrowheads laid along it, tone on tone, a hair of wire round each; a chequered lip outside the rails' wires
+      float cv = (s - ax * 0.55) / 12.0, cw = fwidth(cv) + 1e-4, cf = abs(fract(cv) - 0.5);
+      float tone = smoothstep(0.25 - cw, 0.25 + cw, cf), cell = 1.0 - smoothstep(0.012, 0.012 + cw * 1.3, abs(cf - 0.25));
+      float ck = step(0.5, fract(s / 3.0)), dash = stripe(ax, 0.17) * every(s / 12.0, 0.55);
+      float wire = max(stripe(ax - (hw - 1.04), 0.09), cell * 0.22 * inn);
+      vec3 en = mix(vec3(0.20, 0.004, 0.008), vec3(0.52, 0.016, 0.014), tone) * (0.72 + 0.55 * fl);
+      en = mix(en, vec3(0.80, 0.50, 0.36), (1.0 - inn) * ck * 0.8);
+      en *= 1.0 - 0.2 * smoothstep(0.62, 0.8, ch);
+      diffuseColor.rgb = mix(mix(en, vec3(0.95, 0.55, 0.18), wire), vec3(0.80, 0.50, 0.36), dash);
+      nMetal = wire * 0.45; nRough = 0.07 + 0.12 * fl + 0.12 * wire; wetness = 0.62; nBump *= 0.15;
+      nEmis = vec3(1.0, 0.09, 0.03) * stripe(ax - (hw - 0.35), 0.15) * 2.0 + vec3(1.0, 0.34, 0.14) * dash * (0.55 + 0.45 * sin(s * 0.12 - uTime * 4.0)) + en * 0.12;`,
+    // and its blue one: cobalt, with chrome
     blue: `
-      float fl = texture2D(uNoise, vec2(s, x) * 0.09).r;
-      float mid = stripe(ax, 0.16) * every(s / 8.0, 0.55), wire = stripe(ax - (hw - 1.0), 0.09), side2 = stripe(ax - hw * 0.5, 0.05);
-      diffuseColor.rgb = mix(vec3(0.010, 0.060, 0.42), vec3(0.018, 0.13, 0.62), fl);
-      diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(hw - 1.0, hw - 0.7, ax);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.68, 0.76), max(wire, side2));
-      nMetal = max(wire, side2); nRough = 0.10 + 0.10 * fl; wetness = 0.45;
-      nEmis = vec3(0.05, 0.40, 1.0) * stripe(ax - (hw - 0.4), 0.15) * 2.1 + vec3(0.25, 0.65, 1.0) * mid * (0.7 + 0.5 * sin(s * 0.12 - uTime * 4.0)) + vec3(0.006, 0.05, 0.4) * 0.10;`,
+      float fl = texture2D(uNoise, vec2(s, x) * 0.09).r, ch = texture2D(uNoise, vec2(s, x) * 0.35).r;
+      float inn = 1.0 - smoothstep(hw - 1.06, hw - 1.02, ax);
+      // arrowheads laid along it, tone on tone, a hair of wire round each; a chequered lip outside the rails' wires
+      float cv = (s - ax * 0.55) / 12.0, cw = fwidth(cv) + 1e-4, cf = abs(fract(cv) - 0.5);
+      float tone = smoothstep(0.25 - cw, 0.25 + cw, cf), cell = 1.0 - smoothstep(0.012, 0.012 + cw * 1.3, abs(cf - 0.25));
+      float ck = step(0.5, fract(s / 3.0)), dash = stripe(ax, 0.17) * every(s / 12.0, 0.55);
+      float wire = max(stripe(ax - (hw - 1.04), 0.09), cell * 0.22 * inn);
+      vec3 en = mix(vec3(0.005, 0.022, 0.17), vec3(0.012, 0.095, 0.50), tone) * (0.72 + 0.55 * fl);
+      en = mix(en, vec3(0.46, 0.62, 0.82), (1.0 - inn) * ck * 0.8);
+      en *= 1.0 - 0.2 * smoothstep(0.62, 0.8, ch);
+      diffuseColor.rgb = mix(mix(en, vec3(0.62, 0.78, 0.95), wire), vec3(0.46, 0.62, 0.82), dash);
+      nMetal = wire * 0.45; nRough = 0.07 + 0.12 * fl + 0.12 * wire; wetness = 0.62; nBump *= 0.15;
+      nEmis = vec3(0.05, 0.40, 1.0) * stripe(ax - (hw - 0.35), 0.15) * 2.0 + vec3(0.25, 0.65, 1.0) * dash * (0.55 + 0.45 * sin(s * 0.12 - uTime * 4.0)) + en * 0.10;`,
   },
 };
