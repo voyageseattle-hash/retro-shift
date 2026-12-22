@@ -15,5 +15,11 @@ import dream from './paradox/dream.js';
 import relativity from './paradox/relativity.js';
 import dyson from './paradox/dyson.js';
 import tesseract from './paradox/tesseract.js';
+import pinball from './toybox/pinball.js';
+import domino from './toybox/domino.js';
+import popup from './toybox/popup.js';
+import tiles from './toybox/tiles.js';
+import marblerun from './toybox/marblerun.js';
+import twistcube from './toybox/twistcube.js';
 
-export const DRESS = { mobius, mirror, dream, relativity, dyson, tesseract };
+export const DRESS = { mobius, mirror, dream, relativity, dyson, tesseract, pinball, domino, popup, tiles, marblerun, twistcube };
