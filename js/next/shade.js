@@ -196,6 +196,7 @@ export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', 
           outgoingLight = mix(outgoingLight, haze(vd / dist), clamp(f, 0.0, 0.97));
         }
         if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0); // (one bad pixel would black out the frame through the bloom)
+        outgoingLight *= min(1.0, 5.0 / max(max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), 1e-3)); // (a glint off polished metal can be hundreds of times white, and the bloom would spread it over the whole frame)
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `next|${key}|${neutral ? 'n' : ''}`;
