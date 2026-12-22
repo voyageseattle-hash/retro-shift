@@ -3,9 +3,11 @@
 // given dark glass, carbon undersides, a livery stripe and light bars that burn bright enough to bloom.
 
 import * as THREE from '../../vendor/three.js';
-import { patchNext } from './shade.js';
+import { patchNext as patch } from './shade.js';
 import { Geo, sub, cross, dot, norm } from './geo.js';
 
+// (a craft is small beside the cells it breaks into: burning as a tower does it would be one white flash)
+const patchNext = (m, o) => patch(m, { edge: '3.0 * dEdge * dEdge', ...o });
 const SOLID = () => ({ uFrom: { value: 1 }, uTo: { value: 1 }, uLv: { value: 1 } });
 
 const BODY_PARS = 'varying vec3 vLP; varying vec3 vLN; uniform vec3 uPaint, uSkin; uniform float uRedPiece, uFlash2;\n' +

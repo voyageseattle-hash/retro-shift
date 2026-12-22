@@ -147,7 +147,7 @@ export const COMMON_UNIFORMS = () => ({ ...NEXT, ...WAVE });
 // Patches a MeshStandard/Physical material into a NEXT GEN one. `per`: the world's dissolve levels. `body`: GLSL run once
 // the base colour is known; it can change diffuseColor, nRough, nMetal, nEmis (added light) and nBump (view-space normal
 // push). `pars`: extra declarations. `light`: GLSL run on outgoingLight at the end (reflections).
-export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', body = '', light = '', envK = '', specK = '', uniforms = {}, neutral = false }) {
+export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', body = '', light = '', envK = '', specK = '', uniforms = {}, neutral = false, edge = '9.0 * dEdge' }) {
   mat.fog = false;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, NEXT, WAVE, per, uniforms);
@@ -183,7 +183,7 @@ export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', 
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = nRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = nMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + nBump);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += nEmis + uWaveEdge * dEdge * 9.0;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += nEmis + uWaveEdge * (' + edge + ');')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${envK ? `reflectedLight.indirectSpecular *= ${envK};` : ''}${specK ? `reflectedLight.directSpecular *= ${specK};` : ''}`)
       .replace('#include <opaque_fragment>', `
         ${light}
