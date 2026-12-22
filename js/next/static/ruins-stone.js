@@ -150,6 +150,7 @@ export class Quarry {
       if (!G.n) continue;
       const o = new THREE.Mesh(G.buffer(), this.mat(G.mask));
       o.userData.mask = G.mask;
+      o.userData.quarry = true;
       o.castShadow = o.receiveShadow = true;
       this.meshes.push(o);
       this.world.group.add(o);

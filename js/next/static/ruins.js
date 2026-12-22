@@ -62,7 +62,7 @@ function column(G, x, z, r, y0, y1, b0, b1, rnd, { foot = false, head = false, t
     const a = y0 + ((y1 - y0) * k) / n, b = y0 + ((y1 - y0) * (k + 1)) / n;
     const off = 0.05 * r;
     mat(G, 'stone', S.PLAIN, 0.8, 0.7, 0, seed + k * 0.07, 0.85 + 0.3 * rnd());
-    G.prism(x + (rnd() - 0.5) * off, z + (rnd() - 0.5) * off, SHAFT.map(([p, q]) => [p * r, q * r]), a + 0.05, b - 0.05, { s0: at(a), s1: at(b), a0: k * 0.03 });
+    G.prism(x + (rnd() - 0.5) * off, z + (rnd() - 0.5) * off, SHAFT.map(([p, q]) => [p * r, q * r]), a + 0.05, b - 0.05, { s0: at(a), s1: at(b), a0: k * 0.03, cap: k === n - 1 || (k === 0 && torn < 0) });
   }
   if (foot) {
     mat(G, 'stone', S.ASHLAR, 0.5, 0.75, 0, seed);
@@ -88,12 +88,13 @@ function voussoir(G, c, u, v, w, r, a0, a1, t, b, look, groove = null) {
   });
   // an archivolt: three fasciae stepping out, a heavy moulding round the back
   const T = t, B = b;
-  const sec = [[-T, -B * 0.74], [-T, B * 0.74], [-T * 0.35, B * 0.74], [-T * 0.35, B * 0.9], [T * 0.55, B * 0.9], [T * 0.7, B * 1.12], [T, B * 1.12], [T, -B * 1.12], [T * 0.7, -B * 1.12], [T * 0.55, -B * 0.9], [-T * 0.35, -B * 0.9], [-T * 0.35, -B * 0.74]];
+  const sec = [[-T, -B * 0.74], [-T, B * 0.74], [-T * 0.35, B * 0.78], [-T * 0.35, B * 0.94], [T * 0.6, B * 0.94], [T * 0.75, B * 1.12], [T, B * 1.12], [T, -B * 1.12], [T * 0.75, -B * 1.12], [T * 0.6, -B * 0.94], [-T * 0.35, -B * 0.94], [-T * 0.35, -B * 0.78]];
   G.sweep(fr, sec, { base: look });
   if (groove) {
     // light let into the inner face
-    const q = [[-T - 0.05, -B * 0.13], [-T - 0.05, B * 0.13], [-T + 0.3, B * 0.13], [-T + 0.3, -B * 0.13]];
-    G.sweep(fr, q, { base: groove });
+    const e = Math.min(0.22, B * 0.07), pt = (f, q) => [0, 1, 2].map((k) => f.p[k] - f.s[k] * (T + 0.05) + f.t[k] * q);
+    G.mat(...groove);
+    G.quad(pt(fr[0], -e), pt(fr[0], e), pt(fr[1], e), pt(fr[1], -e), fr[0].s.map((x) => -x));
   }
 }
 
@@ -113,7 +114,7 @@ function greatArch(world, Q, i, mask, r, rnd) {
   // it has to miss every other road
   for (const s of [1, -1]) if (!free(world, c.x + u.x * s * R, c.z + u.z * s * R, t + 2.5, world.floorY, c.y + 6)) return false;
   for (let k = 1; k < 16; k++) { const p = P((k / 16) * Math.PI); if (!free2(world, p, t + 2)) return false; }
-  const n = Math.round((Math.PI * R) / 3.1);
+  const n = Math.round((Math.PI * R) / 4.4);
   const cut = 0.36 + rnd() * 0.28; // where the two halves meet
   const seed = rnd();
   for (let k = 0; k < n; k++) {
@@ -264,7 +265,7 @@ function stairs(world, Q, x, z, yaw, h, mask, rnd) {
 function sunkRing(world, Q, x, y, z, r, tilt, yaw, mask, rnd) {
   const u = V(Math.cos(yaw), 0, -Math.sin(yaw)), v = V(Math.sin(yaw) * Math.sin(tilt), Math.cos(tilt), Math.cos(yaw) * Math.sin(tilt));
   const w = arr(V().crossVectors(u, v).normalize());
-  const n = 48, c = { x, y, z }, cut = 0.4 + rnd() * 0.2;
+  const n = 36, c = { x, y, z }, cut = 0.4 + rnd() * 0.2;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * TAU;
     if (y + Math.sin(a) * r * Math.cos(tilt) < world.floorY - 6) continue;
@@ -440,7 +441,7 @@ function viaduct(world, Q) {
       const j = j0 > i ? j0 : j0 + path.N;
       if (j - i > bay * 1.6) return;
       for (let k = i; k <= j; k++) if (path.mask[path.closed ? k % path.N : k] !== path.mask[i] || path.warpK?.[k % path.N] > 0 || path.cling?.[k % path.N]) return;
-      const seg = 12;
+      const seg = 9;
       const fr = [];
       for (let k = 0; k <= seg; k++) {
         const f = i + ((j - i) * k) / seg, a = Math.floor(f), g = f - a;

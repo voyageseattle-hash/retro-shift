@@ -27,13 +27,21 @@ const LAVA_PARS = `
   }
   // molten rock under a skin: x how much of the skin is open, y a heat to colour by
   vec3 lava(vec2 p, float t, float open){
-    vec2 w = (texture2D(uNoise, p * 0.021 + t * vec2(0.006, 0.0035)).rg - 0.5) * 5.0;
-    vec2 q = p + w;
-    float a = texture2D(uNoise, q * 0.043 + t * vec2(0.010, 0.004)).r;
-    float b = texture2D(uNoise, q * 0.13 - t * vec2(0.004, 0.012)).r;
-    float seam = abs(a - 0.5) * 1.6 + abs(b - 0.5) * 0.55;
-    float hot = 1.0 - smoothstep(0.02 + open * 0.16, 0.10 + open * 0.30, seam);
-    float core = 1.0 - smoothstep(0.0, 0.05 + open * 0.08, seam);
+    // rafts: cells that drift, soft-cornered, with the melt showing between them
+    vec2 w = (texture2D(uNoise, p * 0.012 + t * vec2(0.003, 0.002)).rg - 0.5) * 1.6;
+    vec2 q = (p + w) * 0.36 + t * vec2(0.05, 0.02);
+    vec2 g = floor(q), f = q - g;
+    float d1 = 9.0, d2 = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o = vec2(float(i), float(j)), h = fract(sin(vec2(dot(g + o, vec2(127.1, 311.7)), dot(g + o, vec2(269.5, 183.3)))) * 43758.5453);
+      vec2 r = o + 0.5 + 0.36 * sin(t * 0.25 + 6.283 * h) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    float b = texture2D(uNoise, (p + w) * 0.05 - t * vec2(0.004, 0.009)).r;
+    float seam = sqrt(d2) - sqrt(d1) + (b - 0.5) * 0.16;
+    float hot = 1.0 - smoothstep(open * 0.06, 0.06 + open * 0.34, seam);
+    float core = 1.0 - smoothstep(0.0, 0.03 + open * 0.12, seam);
     return vec3(hot, core, b);
   }
   vec3 heatCol(float h){ return mix(mix(vec3(0.55, 0.015, 0.0), vec3(1.7, 0.22, 0.015), smoothstep(0.0, 0.55, h)), vec3(2.3, 1.05, 0.22), smoothstep(0.5, 1.0, h)); }`;
@@ -80,12 +88,13 @@ export class NextQuake {
       float broken = 1.0 - smoothstep(gape + 0.1, gape + 0.62, d + (n - 0.5) * 0.7);
       float red = redHere(vWP);
       vec3 quake = vec3(0.55, 0.22, 1.0) * 1.5;
-      vec3 l = lava(vWP.xz * 2.2, uTime * 2.0, 0.9);
-      vec3 fire = heatCol(0.45 + 0.5 * l.y) * (0.9 + 0.25 * sin(uTime * 3.0 + vK.x));
+      float slow = texture2D(uNoise, vec2(vK.x * 0.05 - uTime * 0.02, vK.w)).r;
+      float heart0 = 1.0 - smoothstep(0.0, gape * 0.95 + 0.02, d);
+      vec3 fire = heatCol(0.30 + 0.55 * heart0 * slow * 1.6);
       float heart = 1.0 - smoothstep(0.0, gape * 0.95 + 0.02, d);
       nEmis = mix(quake, mix(vec3(0.05, 0.10, 0.20), fire, red), uErupt) * pow(heart, 1.4) * step(0.02, vK.z);
-      nEmis += mix(quake * 0.22, fire * 0.30 * red, uErupt) * broken * (1.0 - hole) * smoothstep(gape + 0.42, gape, d);
-      diffuseColor.rgb = mix(vec3(0.055, 0.050, 0.060) * (0.5 + n), vec3(0.004), hole);
+      nEmis += mix(quake * 0.22, fire * 0.12 * red, uErupt) * broken * (1.0 - hole) * smoothstep(gape + 0.42, gape, d);
+      diffuseColor.rgb = mix(vec3(0.040, 0.034, 0.046) * (0.5 + n), vec3(0.004), hole);
       diffuseColor.a = max(hole, broken * 0.85) * smoothstep(0.0, 0.06, vK.z);
       nRough = 0.9;
       nBump = (viewMatrix * vec4((n - 0.5) * 1.2, 0.0, sign(vK.y) * 0.35, 0.0)).xyz * broken;`, { uErupt: this.uErupt });
@@ -191,7 +200,7 @@ export class NextQuake {
   slabGeo() {
     if (this._slab) return this._slab;
     const G = new Geo();
-    G.mat([0.16, 0.15, 0.17], 0.7, 0, 0, S.BREAK, 0.4);
+    G.mat([0.10, 0.085, 0.11], 0.8, 0, 0, S.PLAIN, 0.4);
     chunk(G, 0, 0, 0, 1.7, 0.42, 1.25, dice(5), [0, 0, 0], 0.4);
     return (this._slab = G.buffer());
   }
@@ -213,6 +222,7 @@ export class NextQuake {
       const P = o.geometry?.getAttribute?.('position');
       if (!P || seen.has(P) || !o.isMesh || o.isInstancedMesh || !(o.userData.road || o.userData.mask !== undefined)) return;
       const list = [];
+      const deep = o.userData.quarry && o.userData.mask === M.ALL ? 7.2 : 3.5; // (the viaduct's arches go down with it)
       for (let v = 0; v < P.count; v++) {
         const x = P.getX(v), y = P.getY(v), zz = P.getZ(v);
         if (x < x0 - pad || x > x1 + pad || zz < z0 - pad || zz > z1 + pad) continue;
@@ -222,7 +232,7 @@ export class NextQuake {
           const along = Math.abs(dx * s[5] + dz * s[6]);
           if (along > main.ds * 0.75) continue;
           const lat = dx * s[3] + dz * s[4], d = along + Math.abs(lat) * 0.01;
-          if (Math.abs(lat) <= hw + 1.2 && Math.abs(y - s[1]) < 3.5 && d < bd) { bd = d; best = k; bl = lat; }
+          if (Math.abs(lat) <= hw + 1.2 && y - s[1] < 3.5 && s[1] - y < deep && d < bd) { bd = d; best = k; bl = lat; }
         }
         if (best >= 0) list.push(v, best, bl, y);
       }
@@ -380,7 +390,9 @@ export class NextQuake {
         // (out to exactly where it burns you: half() is the game's own outline)
         const u = (r + e) / L.rows, v = -1 + ((c + f) / L.cols) * 2, h = half(u) + 0.35;
         const s = p.s0 + u * len, l = mid + v * h;
-        const inn = Math.min((1 - Math.abs(v)) * h, Math.min(u, 1 - u) * len + 0.25) / 3.0;
+        const e0 = (1 - Math.abs(v)) * h, e1 = Math.min(u, 1 - u) * len + 0.25, m = 2.6;
+        // (the corners rounded off)
+        const inn = Math.max(0, e0 < m && e1 < m ? m - Math.hypot(m - e0, m - e1) : Math.min(e0, e1)) / 3.0;
         // it stands a little proud of the road, thickest in the middle
         at(s, l, 0.045 + 0.10 * Math.min(1, inn) * on, _a);
         P.setXYZ(q, _a.x, _a.y, _a.z);
