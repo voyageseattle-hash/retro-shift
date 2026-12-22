@@ -79,7 +79,9 @@ const VOID_GLSL = `
   float nz(vec2 p){ return textureLod(uNoise, p, 0.0).r; }
   float star(vec3 d, float n, float cut){
     vec3 sp = d * n, ip = floor(sp);
-    float h = fract(sin(dot(ip, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    vec3 p3 = fract(ip * 0.1031);
+    p3 += dot(p3, p3.zyx + 31.32);
+    float h = fract((p3.x + p3.y) * p3.z);
     return step(cut, h) * smoothstep(0.34, 0.0, length(fract(sp) - 0.5)) * (0.35 + 0.65 * fract(h * 917.0));
   }
   // which world a part of the sky belongs to: 0 ember, 1 ice; a lens makes it all its own
@@ -150,10 +152,12 @@ const VOID_GLSL = `
     vec3 st = mix(vec3(1.3, 0.72, 0.55), vec3(0.62, 0.95, 1.5), k);
     float up = smoothstep(0.02, 0.35, ds.y) ;
     c += st * (star(ds, 190.0, 0.9945) * 1.2 + star(ds, 95.0, 0.9975) * 1.9) * (0.25 + 0.75 * up);
-    c *= 1.0 - smoothstep(0.35, 0.65, B.x);
+    // (rays closer than 2.6 radii never come out: a clean circle, whatever the map's grain)
+    float rr = on > 0.5 ? length(m) * ${f(HOLE.ext)} : 99.0, shade = 1.0 - smoothstep(2.56, 2.64, rr);
+    c *= 1.0 - shade;
     c = c * (1.0 - dc.a) + dc.rgb;
     // the last light that gets out: a thin bright ring round the shadow
-    float ring = exp(-pow((B.y - 1.62) / 0.13, 2.0)) * step(0.5, B.y) * (1.0 - smoothstep(0.4, 0.6, B.x));
+    float ring = (exp(-pow((rr - 2.70) / 0.055, 2.0)) + 0.35 * exp(-max(rr - 2.64, 0.0) * 5.0)) * (1.0 - shade);
     c += mix(vec3(2.0, 0.95, 0.42), vec3(0.6, 1.4, 2.1), hk) * ring * 0.75 * (1.0 - dc.a * 0.6);
     return c;
   }`;
@@ -229,7 +233,7 @@ function bake(app) {
   return envs;
 }
 
-const holeDir = (world, turn = 0, el = 0.30) => {
+const holeDir = (world, turn = 0, el = 0.36) => {
   const m = world.main, a = Math.atan2(m.thx[0], m.thz[0]) + turn;
   return new THREE.Vector3(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el));
 };
@@ -340,13 +344,13 @@ function turn(yaw, pitch, roll) {
 }
 // Writes a solid's faces into a builder, turned by R and moved to c. look(face) sets the material and may answer with
 // [middle, rim] colours for a face that glows from its middle.
-function put(G, F, R, c, look) {
+function put(G, F, R, c, look, grain = 1) {
   for (const q of F) {
     const n = R(q.n), P = q.p.map((p) => { const a = R(p); return [a[0] + c[0], a[1] + c[1], a[2] + c[2]]; });
     const glow = look(G, q, n);
     let T = cross([0, 1, 0], n);
     T = len(T) < 0.05 ? [1, 0, 0] : norm(T);
-    const Bt = cross(n, T), uv = (p) => [dot(p, T), dot(p, Bt) + 400]; // (+400: clear of the grime at the foot of a tower's skin)
+    const Bt = cross(n, T), uv = (p) => [dot(p, T) * grain, dot(p, Bt) * grain + 400]; // (+400: clear of the grime at the foot of a tower's skin)
     const m = mean(P);
     for (let k = 0; k < P.length; k++) {
       const a = P[k], b = P[(k + 1) % P.length], g = cross(sub(a, m), sub(b, m));
@@ -370,12 +374,12 @@ const RL = LOOK.red, BL = LOOK.blue;
 // How the two worlds finish a face. big: it was part of a building, and still has its rooms.
 const redLook = (seed, big) => (G, q, n) => {
   if (q.t === 'cut') {
-    G.mat([1, 0.2, 0.03], 0.55, 0.1, 0.55, KIND.ICE, seed);
-    return [[1.5, 0.42, 0.06], [0.20, 0.010, 0.006]];
+    G.mat([1, 0.2, 0.03], 0.75, 0.0, 0.75, KIND.ICE, seed);
+    return [[1.15, 0.26, 0.03], [0.10, 0.006, 0.004]];
   }
   if (q.t === 'edge') G.mat(RL.trim, 0.34, 0.95);
   else if (big && Math.abs(n[1]) < 0.75 && q.t === 'side') G.mat(RL.skin, 0.4, 0.75, 0, KIND.RED_FACADE, seed, 60);
-  else G.mat([0.30, 0.030, 0.026], 0.30, 0.62, 0, KIND.PANEL, seed);
+  else G.mat([0.46, 0.036, 0.030], 0.26, 0.55, 0, KIND.PANEL, seed);
   return null;
 };
 const blueLook = (seed, big) => (G, q, n) => {
@@ -383,12 +387,14 @@ const blueLook = (seed, big) => (G, q, n) => {
     G.mat([0.05, 0.4, 1], 0.1, 0.0, 0.4, KIND.ICE, seed);
     return [[0.16, 0.72, 1.25], [0.012, 0.09, 0.42]];
   }
-  if (q.t === 'edge') G.mat(BL.trim, 0.2, 1);
+  if (q.t === 'edge') G.mat([0.10, 0.26, 0.62], 0.22, 0.5, 0.22);
   else if (big && Math.abs(n[1]) < 0.8) G.mat(BL.skin, 0.3, 0.85, 0, KIND.BLUE_FACADE, seed, 60);
   else if (q.t === 'top') G.mat([0.10, 0.16, 0.26], 0.16, 0.95, 0, KIND.PANEL, seed);
   else {
-    G.mat([0.02, 0.17, 0.62], 0.08, 0.1, 0, KIND.ICE, seed);
-    return [[0.03, 0.24, 0.80], [0.012, 0.09, 0.40]];
+    // (dark glass, with the light well inside it: each facet has its own share)
+    const k = 0.35 + 1.1 * Math.abs(Math.sin(n[0] * 7.1 + n[1] * 4.3 + n[2] * 9.7 + seed * 9));
+    G.mat([0.02, 0.17, 0.62], 0.06, 0.25, 0.9);
+    return [[0.05 * k, 0.46 * k, 1.35 * k], [0.004, 0.030, 0.17]];
   }
   return null;
 };
@@ -431,6 +437,14 @@ function decor(world, L) {
     const n = red ? Math.min(8, 3 + Math.floor(rad / 2.5) + Math.floor(r() * 2)) : r() < 0.55 ? 2 + Math.floor(r() * 2) : 1;
     return shatter(F, n, red ? 0.16 + r() * 0.30 : 0.14 + r() * 0.2, r, red ? null : [0, 1.2, 0]).map((b) => ({ F: soften(b.F, Math.min(0.5, rad * 0.045)), move: b.move }));
   };
+  // (nothing hangs in front of the hole as you come down the start straight)
+  const blocks = (c, rad) => {
+    for (let i = main.N - Math.round(main.N * 0.12), k = 0; k < main.N * 0.18; i += 6, k += 6) {
+      const j = main.wrap(i), dx = c[0] - main.px[j], dy = c[1] - main.py[j] - 4, dz = c[2] - main.pz[j], l = Math.hypot(dx, dy, dz);
+      if (Math.acos((dx * hole.x + dy * hole.y + dz * hole.z) / l) < 0.36 + rad / l) return true;
+    }
+    return false;
+  };
   const v = new THREE.Vector3();
   let moving = 0;
   // ---- the field: small and middling ones all along the road
@@ -439,7 +453,7 @@ function decor(world, L) {
     const big = r() < 0.22, rad = big ? 6 + r() * 7 : 1.3 + r() * r() * 4.5;
     main.point(i, s * (main.halfW + 9 + rad + r() * (big ? 120 : 70)), -10 + r() * r() * (big ? 80 : 62), v);
     const c = arr(v);
-    if (c[1] < world.floorY + rad + 3 || !free(world, c, rad * 1.3)) continue;
+    if (c[1] < world.floorY + rad + 3 || !free(world, c, rad * 1.3) || blocks(c, rad)) continue;
     const red = k++ % 2 === 0, mask = red ? M.R : M.B, bits = mk(red, rad);
     const look = (red ? redLook : blueLook)(r(), false);
     const R = red ? turn(r() * TAU, (r() - 0.5) * 1.6, (r() - 0.5) * 1.6) : turn(r() * TAU, (r() - 0.5) * 0.7, (r() - 0.5) * 0.7);
@@ -466,11 +480,21 @@ function decor(world, L) {
     const c = [cx + Math.sin(a) * d, drowned ? world.floorY + rad * 0.25 : world.floorY + rad * 1.2 + 20 + r() * 110, cz + Math.cos(a) * d];
     const dir = norm([c[0] - cx, 0, c[2] - cz]);
     if (dir[0] * hole.x + dir[2] * hole.z > 0.9 * Math.hypot(hole.x, hole.z)) { k++; continue; } // (nothing stands in front of the hole)
-    if (!free(world, c, rad * 1.5)) continue;
+    if (!free(world, c, rad * 1.5) || blocks(c, rad)) continue;
     const red = k++ % 2 === 0, mask = red ? M.R : M.B, bits = mk(red, rad), look = (red ? redLook : blueLook)(r(), true);
     const R = turn(r() * TAU, (r() - 0.5) * 0.8, (r() - 0.5) * 0.8);
     solid(L, mask, c, rad);
-    for (const b of bits) put(L.g(mask, c[0], c[2]), b.F, R, R(b.move).map((x, q) => x + c[q]), look);
+    for (const b of bits) put(L.g(mask, c[0], c[2]), b.F, R, R(b.move).map((x, q) => x + c[q]), look, 0.5);
+  }
+  // ---- and the rest of them on the horizon: a skyline that sank
+  for (let k = 0; k < 46; k++) {
+    const a = (k / 46) * TAU + r() * 0.12, rad = 16 + r() * r() * 60, d = 560 + r() * 620;
+    if (Math.sin(a) * hole.x + Math.cos(a) * hole.z > 0.955 * Math.hypot(hole.x, hole.z)) continue;
+    const c = [cx + Math.sin(a) * d, world.floorY + rad * (r() < 0.75 ? 0.2 + r() * 0.5 : 2 + r() * 2.5), cz + Math.cos(a) * d];
+    const side = Math.sin(a) * hole.z - Math.cos(a) * hole.x; // (each world's stand on its own side, mostly)
+    const red = side + (r() - 0.5) * 1.6 > 0, F = red ? redForm(rad, r) : blueForm(rad, r);
+    const R = turn(r() * TAU, (r() - 0.5) * 0.7, (r() - 0.5) * 0.7), look = (red ? redLook : blueLook)(r(), true);
+    for (const b of shatter(F, 2 + Math.floor(r() * 2), 0.2, r)) put(L.g(red ? M.R : M.B, c[0], c[2]), soften(b.F, rad * 0.04), R, R(b.move).map((x, q) => x + c[q]), look, 0.45);
   }
   // ---- the river: thousands of tonnes of splinters streaming over the course and down toward the hole
   const right = [-hole.z, 0, hole.x];
@@ -536,15 +560,15 @@ function build(world) {
         if (world.paths.some((q) => q !== path && nearRoad(q, m, q.halfW + hw + 5))) continue;
         const col = s < 0 ? RL.light : BL.light, bk = (d) => i - d / path.ds;
         const at = (d, lat, y) => { const q = bk(d), a = Math.floor(q), A = pt(a, s * (hw + lat), y), B = pt(a + 1, s * (hw + lat), y); return A.map((x, e) => x + (B[e] - x) * (q - a)); };
-        const P = [[0, 1.3, 0.9, 1.7], [0.7, 1.55, 3.2, 1.25], [1.9, 1.35, 5.6, 0.8], [3.6, 0.5, 7.6, 0.22]];
+        const P = [[0, 1.35, 0.9, 4.6], [1.4, 1.95, 3.4, 3.4], [3.4, 1.75, 6.2, 2.1], [6.2, 0.7, 9.0, 0.5]];
         for (let k = 0; k < 3; k++) {
           const [d0, l0, y0, c0] = P[k], [d1, l1, y1, c1] = P[k + 1];
-          for (const e of [-0.07, 0.07]) {
+          for (const e of [-0.16, 0.16]) {
             G.mat([0.16, 0.16, 0.20], 0.18, 0.95);
             G.quad(at(d0, l0 + e, y0), at(d0 + c0, l0 + e, y0), at(d1 + c1, l1 + e, y1), at(d1, l1 + e, y1));
           }
           G.mat(col, 0.4, 0, 3.4);
-          G.beam(at(d0, l0, y0), at(d1, l1, y1), 0.1, 0.08);
+          G.beam(at(d0, l0, y0), at(d1, l1, y1), 0.17, 0.12);
         }
       }
     }
@@ -566,7 +590,7 @@ const ROAD = `
   stone += vec3(0.05, 0.04, 0.09) * vn;
   float keep = 1.0 - paint * wear;
   diffuseColor.rgb = mix(diffuseColor.rgb, stone * (1.0 - 0.7 * sj), body * keep);
-  nRough = mix(nRough, 0.10 + 0.16 * n1.r + 0.1 * r1, body * keep);
+  nRough = mix(nRough, 0.20 + 0.16 * n1.r + 0.1 * r1, body * keep);
   wetness = mix(wetness, 0.75, body);
   nBump *= mix(1.0, 0.25, body);
   {
@@ -582,4 +606,3 @@ const ROAD = `
   }`;
 
 export default { decor, build, env, skyline: false, columns: false, lamps: false, road: { all: ROAD } };
-void sub;
