@@ -63,14 +63,15 @@ const CABLE_BODY = `
   nRough = mix(0.34, 0.24 + 0.4 * (1.0 - groove), near); nMetal = 0.95;
   float cq = abs(fract(al / 14.0) - 0.5) * 14.0;
   float collar = 1.0 - smoothstep(0.30, 0.34 + fwidth(cq), cq);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04), collar);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04), collar * (1.0 - smoothstep(60.0, 200.0, distance(vWP, cameraPosition))));
   vec3 lamp = uGlow;
-  nEmis += lamp * collar * 0.9;
+  float far = smoothstep(50.0, 200.0, distance(vWP, cameraPosition));
+  nEmis += lamp * collar * 0.9 * (1.0 - far);
   // current: a bright head with a tail behind it
   float p = fract(al / 110.0 - uTime * 0.42 + vC.z);
-  nEmis += lamp * (pow(p, 26.0) * 5.0 + pow(p, 7.0) * 0.55);
+  nEmis += lamp * (pow(p, 26.0) * 4.5 + pow(p, 7.0) * 0.55) * (1.0 - 0.6 * far);
   // (from far off a cable is a hair, so it carries a little light of its own)
-  nEmis += lamp * (0.10 + 0.30 * smoothstep(120.0, 520.0, distance(vWP, cameraPosition)));`;
+  nEmis += lamp * (0.10 + 0.22 * far);`;
 
 class Cables {
   constructor(L) {
@@ -157,7 +158,7 @@ function solid(L, mask, p, w, h, d, yaw) {
 
 // Where cables meet: a drum (red) or a polished ball in a ring (blue).
 function hub(G, p, r, red) {
-  const c = red ? chamfered(r * 2, r * 2, r * 0.55) : rounded(r * 2, r * 2, 16, 1);
+  const c = red ? chamfered(r * 2, r * 2, r * 0.55) : rounded(r * 2, r * 2, 12, 1);
   if (red) {
     G.mat(RED.lacquer, 0.26, 0.8, 0, KIND.PANEL, 0.2);
     G.prism(p[0], p[2], c, p[1] - r * 0.8, p[1] + r * 0.8);
@@ -168,11 +169,21 @@ function hub(G, p, r, red) {
     G.prism(p[0], p[2], c, p[1] - r * 0.12, p[1] + r * 0.12, { s0: 1.03, s1: 1.03, cap: false });
   } else {
     G.mat(BLUE.chrome, 0.08, 1);
-    const n = 7;
+    const n = 5;
     for (let k = 0; k < n; k++) { const a = (k / n - 0.5) * Math.PI, b = ((k + 1) / n - 0.5) * Math.PI; G.prism(p[0], p[2], c, p[1] + Math.sin(a) * r, p[1] + Math.sin(b) * r, { s0: Math.max(0.02, Math.cos(a)), s1: Math.max(0.02, Math.cos(b)), smooth: true, cap: false }); }
     G.mat(BLUE.hot, 0.3, 0, 2.4);
     G.prism(p[0], p[2], c, p[1] - r * 0.1, p[1] + r * 0.1, { s0: 1.05, s1: 1.05, smooth: true, cap: false });
   }
+}
+
+// A lamp on a drop line: a cage (red) or a glass bulb (blue) round a light.
+function lantern(G, p, red) {
+  const o = red ? chamfered(3, 3, 0.8) : rounded(2.8, 2.8, 10, 1);
+  G.mat(red ? RED.bronze : BLUE.chrome, 0.25, 1);
+  G.prism(p[0], p[2], o, p[1] + 1.4, p[1] + 2.6, { s1: 0.15, smooth: !red });
+  G.prism(p[0], p[2], o, p[1] - 2.4, p[1] - 1.4, { s0: 0.15, s1: 1, smooth: !red });
+  G.mat(red ? RED.hot : BLUE.hot, 0.4, 0, 1.9);
+  G.prism(p[0], p[2], o, p[1] - 1.4, p[1] + 1.4, { s0: 0.8, s1: 0.8, smooth: !red, cap: false });
 }
 
 // ------------------------------------------------------------------ the pylons
@@ -296,16 +307,26 @@ function hangingRed(G, x, z, y0, y1, w, yaw, seed) {
 function hangingBlue(G, x, z, y0, y1, w, yaw, seed) {
   const out = rounded(w, w * 0.86, 20, 0.5 + 0.4 * seed);
   G.mat(BLUE.skin, 0.28, 0.85, 0, KIND.BLUE_FACADE, seed, y1 - y0);
-  G.prism(x, z, out, y0, y1, { s0: 0.62, a0: yaw, a1: yaw + (seed - 0.5) * 1.6, smooth: true, segs: 8, v0: 30 });
+  G.prism(x, z, out, y0, y1, { s0: 0.62, a0: yaw, a1: yaw + (seed - 0.5) * 1.6, smooth: true, segs: 6, v0: 30 });
   G.mat([0.03, 0.26, 0.85], 0.08, 0, 0, KIND.ICE, seed);
   for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI / 2, b = ((k + 1) / 4) * Math.PI / 2; G.prism(x, z, out, y0 - Math.sin(b) * w * 0.55, y0 - Math.sin(a) * w * 0.55, { s0: Math.max(0.02, Math.cos(b)) * 0.62, s1: Math.cos(a) * 0.62, a0: yaw, smooth: true, cap: false }); }
+  // two seams of light up the glass
+  G.mat(BLUE.light, 0.3, 0, 1.8);
+  for (let q = 0; q < 2; q++) for (let e = 0; e < 4; e++) {
+    const at = (t) => { const [px, pz] = out[(q * 10 + 2) % 20], a = yaw + (seed - 0.5) * 1.6 * t, k = (0.62 + 0.38 * t) * 1.01; return [x + (px * Math.cos(a) + pz * Math.sin(a)) * k, y0 + (y1 - y0) * t, z + (-px * Math.sin(a) + pz * Math.cos(a)) * k]; };
+    G.beam(at(e / 4), at((e + 1) / 4), 0.17);
+  }
   for (const t of [0, 0.36, 0.72, 1]) {
     const y = y0 + (y1 - y0) * t, k = 0.62 + 0.38 * t, a0 = yaw + (seed - 0.5) * 1.6 * t;
     G.mat(BLUE.chrome, 0.12, 1);
-    G.prism(x, z, out, y - 0.45, y + 0.45, { s0: k * 1.08, s1: k * 1.08, a0, smooth: true });
+    G.prism(x, z, out, y - 0.6, y + 0.6, { s0: k * 1.08, s1: k * 1.08, a0, smooth: true });
+    if (t > 0 && t < 1) continue;
     G.mat(BLUE.hot, 0.3, 0, 2.6);
     G.prism(x, z, out, y - 0.16, y + 0.16, { s0: k * 1.1, s1: k * 1.1, a0, smooth: true, cap: false });
   }
+  // a glass dome on the roof, with the lights on
+  G.mat([0.05, 0.32, 0.9], 0.08, 0, 0, KIND.ICE, seed);
+  G.prism(x, z, out, y1 + 0.4, y1 + w * 0.2, { s0: 0.62, s1: 0.4, a0: yaw + (seed - 0.5) * 1.6, smooth: true });
 }
 
 function decor(world, L) {
@@ -332,18 +353,18 @@ function decor(world, L) {
   const anchor = (mask, p) => {
     const G = L.g(mask, p[0], p[2]), red = isRed(mask);
     G.mat(red ? RED.lacquer : BLUE.chrome, 0.25, 0.9);
-    G.box(p[0], p[1] - 0.5, p[2], 0.8, 1.5, 0.8, 0, 0.16);
+    G.beam([p[0], p[1] - 1.2, p[2]], [p[0], p[1] + 0.2, p[2]], 0.38);
     G.mat(red ? RED.hot : BLUE.hot, 0.4, 0, 3);
-    G.box(p[0], p[1] + 0.05, p[2], 0.86, 0.16, 0.86, 0, 0.02);
+    G.beam([p[0], p[1] - 0.04, p[2]], [p[0], p[1] + 0.12, p[2]], 0.42);
   };
   for (const Y of pylons) {
     for (const k of [-1, 1]) for (const way of [-1, 1]) for (let q = 1; q <= 8; q++) {
       const i = main.wrap(Y.i + way * Math.round((q * 12.5 + 4) / main.ds));
       if (main.mask[i] !== M.ALL) continue;
       const to = P3(main, i, k * (main.halfW + 1.15), 0.7), from = Y.stay(k, q / 8);
-      const pts = Cables.curve(from, to, 1.5 + q * 0.35, 7);
+      const pts = Cables.curve(from, to, 1.5 + q * 0.35, 5);
       if (roads.line(pts, 0.6, { path: main, p: to, r: 12 })) continue;
-      cables.add(Y.mask, pts, 0.2);
+      cables.add(Y.mask, pts, 0.2, 5);
       anchor(Y.mask, to);
     }
   }
@@ -361,9 +382,9 @@ function decor(world, L) {
         const to = P3(path, i, k * (path.halfW + 1.1), 0.7);
         for (const [Y, d] of near.slice(0, 2)) {
           if (d > 260) break;
-          const pts = Cables.curve(Y.heads[k < 0 ? 0 : 1], to, d * 0.03, 9);
+          const pts = Cables.curve(Y.heads[k < 0 ? 0 : 1], to, d * 0.03, 7);
           if (roads.line(pts, 0.6, { path, p: to, r: 12 })) continue;
-          cables.add(mask, pts, 0.17);
+          cables.add(mask, pts, 0.17, 5);
           anchor(mask, to);
           break;
         }
@@ -386,20 +407,22 @@ function decor(world, L) {
           const e = [p[0], p[1] - drop, p[2]];
           if (roads.hits(e[0], e[1] - 4, e[2], 4, 26, 1e5)) continue;
           cables.add(Y.mask, [p, e], 0.12, 4);
-          hub(L.g(Y.mask, p[0], p[2]), p, 1.25, red);
-          hub(L.g(Y.mask, e[0], e[2]), e, 2.1, red);
+          lantern(L.g(Y.mask, p[0], p[2]), e, red);
         }
       }
     });
   }
   // ---- the hanging city: in the open water inside and outside the lap, each building slung from two heads
   const homes = [];
-  for (let gx = -190; gx <= 560; gx += 52) for (let gz = -470; gz <= 480; gz += 52) {
+  const plots = [];
+  for (let gx = -190; gx <= 610; gx += 50) for (let gz = -470; gz <= 500; gz += 50) plots.push([gx, gz, rnd()]);
+  plots.sort((a, b) => a[2] - b[2]);
+  for (const [gx, gz] of plots) {
     const x = gx + (rnd() - 0.5) * 34, z = gz + (rnd() - 0.5) * 34, r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
     const w = 13 + r1 * 10;
-    if (homes.length >= 74 || roads.column(x, z, 9 + w * 0.75)) continue;
+    if (homes.length >= 64 || !roads.column(x, z, 130) || roads.column(x, z, 9 + w * 0.75)) continue;
     if (pylons.some((Y) => Math.hypot(Y.c[0] - x, Y.c[2] - z) < 48)) continue;
-    const red = (Math.round(gx / 52) + Math.round(gz / 52)) % 2 === 0;
+    const red = (Math.round(gx / 50) + Math.round(gz / 50)) % 2 === 0;
     const y0 = floor + 13 + r2 * 26, y1 = y0 + 30 + r3 * r3 * 62;
     const mask = red ? M.R : M.B, G = L.g(mask, x, z), yaw = r4 * 1.5;
     (red ? hangingRed : hangingBlue)(G, x, z, y0, y1, w, yaw, r4);
@@ -422,7 +445,7 @@ function decor(world, L) {
   }
   // the net between neighbours, and a bridge where two stand close
   homes.forEach((A, n) => {
-    const near = homes.filter((B, m) => m > n && B.red === A.red).map((B) => [B, Math.hypot(A.x - B.x, A.z - B.z)]).sort((p, q) => p[1] - q[1]).slice(0, 3);
+    const near = homes.filter((B, m) => m > n && B.red === A.red).map((B) => [B, Math.hypot(A.x - B.x, A.z - B.z)]).sort((p, q) => p[1] - q[1]).slice(0, 2);
     for (const [B, d] of near) {
       if (d > 125) continue;
       const pts = Cables.curve(A.yoke, B.yoke, d * 0.12, 9);
@@ -498,8 +521,8 @@ function skyline(world) {
     }
   });
   // and the odd shore of towers between them
-  for (let k = 0; k < 54; k++) {
-    const a = (k / 54) * Math.PI * 2 + rnd() * 0.08, R = 880 + rnd() * 340, x = cx + Math.sin(a) * R, z = cz + Math.cos(a) * R;
+  for (let k = 0; k < 38; k++) {
+    const a = (k / 38) * Math.PI * 2 + rnd() * 0.08, R = 880 + rnd() * 340, x = cx + Math.sin(a) * R, z = cz + Math.cos(a) * R;
     const red = rnd() > 0.5, h = 40 + rnd() ** 2 * 150, w = 20 + rnd() * 18;
     (red ? redTower : blueTower)(L.g(red ? M.R : M.B, x, z), x, floor, z, w, h, w, rnd() * 3, rnd());
   }
@@ -511,7 +534,7 @@ function skyline(world) {
 // blue. Real struts and plates, far too big to be near.
 function moon(env, world) {
   const G = new THREE.Group();
-  const yaw0 = Math.atan2(world.main.thx[0], world.main.thz[0]), yaw = yaw0 + 2.5, el = 0.40;
+  const yaw0 = Math.atan2(world.main.thx[0], world.main.thz[0]), yaw = yaw0 + 2.5, el = 0.33;
   env.moonAt = new THREE.Vector3(Math.sin(yaw) * Math.cos(el), Math.sin(el), Math.cos(yaw) * Math.cos(el));
   const vert = `varying vec3 vN, vP, vC, vO; varying float vG;
     attribute vec3 color; attribute float aG;
@@ -530,10 +553,10 @@ function moon(env, world) {
       const key = a.map((x) => x.toFixed(2)).join();
       if (!seen.has(key)) {
         seen.add(key);
-        B.box(...a, r * 5, r * 5, r * 5, 0, r);
+        B.beam(off(a, a, -r * 2), off(a, a, r * 2.6), r * 2.5);
         mark(0.1);
         B.mat(lamp);
-        B.box(...off(a, a, r * 1.6), r * 2.4, r * 2.4, r * 2.4, 0, r * 0.3);
+        B.beam(off(a, a, r * 2), off(a, a, r * 3), r * 1.4);
         mark(1);
       }
     }
@@ -578,7 +601,7 @@ function moon(env, world) {
     o.scale.setScalar(R);
     return o;
   };
-  env.shells = [shell(3, 470, 0.0085, true), shell(2, 350, 0.013, false)];
+  env.shells = [shell(3, 480, 0.0085, true), shell(2, 350, 0.013, false)];
   const heart = new THREE.Mesh(new THREE.SphereGeometry(165, 40, 24), new THREE.ShaderMaterial({
     uniforms: { ...NEXT }, vertexShader: 'varying vec3 vN, vP, vO; void main(){ vO = normal; vN = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec3 vN, vP, vO; ${SKY_GLSL}
