@@ -66,16 +66,22 @@ export function nextPipe(world, L, P, W) {
       G.mat([0.09, 0.09, 0.11], 0.4, 0.85, 0, KIND.PANEL, 0.6);
       G.quad(at(i, a, -0.8), at(j, b, -0.8), at(j, d, -0.8), at(i, e, -0.8), null, uv);
       const col = tone((f0 + f1) / 2, side);
-      if (k % 4 === 0 && ei - hw > 1) {
+      const shut = Math.min(P.warpK[i], P.warpK[j]);
+      if (k % 4 === 0 && ei - hw > 1 && shut > 0.8) {
         G.mat(col, 0.4, 0, 2.7);
         G.beam(at(i, a, 0.02), at(i, e, 0.02), 0.14, 0.035);
         G.mat([0.4, 0.4, 0.46], 0.25, 1);
         G.beam(at(i, a, -0.95), at(i, e, -0.95), 0.3, 0.26);
       }
-      if (q === 2 || q === 6) {
+      if ((q === 2 || q === 6) && shut > 0.8) {
         G.mat(dark(col, 0.9), 0.4, 0, 1.7);
         G.beam(at(i, a, 0.02), at(j, b, 0.02), 0.05, 0.03);
       }
+    }
+    // the lip of the ramp, where the walls are still opening
+    if (Math.min(P.warpK[i], P.warpK[j]) <= 0.8) for (const side of [-1, 1]) {
+      G.mat(tone(0, side), 0.4, 0, 2.2);
+      G.beam(at(i, side * ei, 0.03), at(j, side * ej, 0.03), 0.16, 0.06);
     }
     if (P.warpK[i] > 0.97 && k % 4 === 0) {
       const H = L.roof(M.RO, c[0], c[2]);
