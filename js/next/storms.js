@@ -71,7 +71,7 @@ const CURTAIN = (kind) => `
   varying vec2 vQ; varying float vUp; uniform sampler2D uNoise; uniform float uF, uT, uOn;
   void main(){
     float n = texture2D(uNoise, vec2(vQ.x * 2.0, vQ.y * 0.3 - uT * 0.35)).r;
-    float k = pow(1.0 - vQ.y, 2.2) * (0.35 + 1.1 * smoothstep(0.35, 0.7, n));
+    float k = pow(1.0 - clamp(vQ.y, 0.0, 1.0), 2.2) * (0.35 + 1.1 * smoothstep(0.35, 0.7, n));
     gl_FragColor = vec4(mix(vec3(${HUE[kind][0]}), vec3(${HUE[kind][1]}), 0.25 * k) * k * (0.22 + 0.75 * uF) * vUp * (0.35 + 0.65 * uOn), 1.0);
   }`;
 // flame wrapped round the rock and drawn out behind it
@@ -79,7 +79,7 @@ const TAIL = `
   varying vec2 vQ; uniform sampler2D uNoise; uniform float uT;
   void main(){
     float n = texture2D(uNoise, vec2(vQ.x * 1.0, vQ.y * 0.55 - uT * 1.6)).r * 0.6 + texture2D(uNoise, vec2(vQ.x * 3.0, vQ.y * 1.3 - uT * 2.6)).r * 0.4;
-    float k = smoothstep(0.0, 0.06, vQ.y) * smoothstep(0.12 + vQ.y * 0.75, 0.85, n + 0.42 - vQ.y * 0.15) * pow(1.0 - vQ.y, 1.3);
+    float k = smoothstep(0.0, 0.06, vQ.y) * smoothstep(0.12 + vQ.y * 0.75, 0.85, n + 0.42 - vQ.y * 0.15) * pow(1.0 - clamp(vQ.y, 0.0, 1.0), 1.3);
     vec3 c = mix(vec3(1.0, 0.10, 0.02), vec3(1.9, 0.85, 0.28), k);
     gl_FragColor = vec4(c * k * 1.5, 1.0);
   }`;
@@ -95,7 +95,7 @@ const BOLT_VERT = `
   }`;
 const BOLT_FRAG = `
   varying float vS; uniform float uK;
-  void main(){ float s = abs(vS); gl_FragColor = vec4((vec3(0.10, 0.42, 1.0) * pow(1.0 - s, 2.4) * 0.8 + vec3(1.7, 2.2, 2.6) * smoothstep(0.13, 0.05, s)) * uK, 1.0); }`;
+  void main(){ float s = min(abs(vS), 1.0); gl_FragColor = vec4((vec3(0.10, 0.42, 1.0) * pow(1.0 - s, 2.4) * 0.8 + vec3(1.7, 2.2, 2.6) * smoothstep(0.13, 0.05, s)) * uK, 1.0); }`;
 
 // ---------------------------------------------------------------- shared parts, made once
 let KIT = null;

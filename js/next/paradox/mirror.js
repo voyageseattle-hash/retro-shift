@@ -189,8 +189,8 @@ function mirrorBall(world, r) {
       void main(){
         #include <clipping_planes_fragment>
         vec3 c = mix(vec3(1.0, 0.16, 0.05) * uSunW, vec3(0.06, 0.34, 1.0) * uMoonW, step(0.5, vC.z));
-        float e = 1.0 - vC.y * vC.y;
-        gl_FragColor = vec4(c * e * e * (1.0 - vC.x) * (1.0 - vC.x) * 0.16, 1.0);
+        float e = max(0.0, 1.0 - vC.y * vC.y), far = 1.0 - clamp(vC.x, 0.0, 1.0); // (a smoothing sample off the edge of a thin beam reads far outside it)
+        gl_FragColor = vec4(c * e * e * far * far * 0.16, 1.0);
       }`,
   }));
   beams.frustumCulled = false;
@@ -686,7 +686,8 @@ export const house = {
           float crack = uCrack * max(ray, web) * exp(-hd * 0.22);
           uv += crack * 0.03 + brk * (vec2(sl, h1(id + 4.0)) - 0.5) * 0.10;
           // a cut bevel round every 12 m sheet bends what's in it
-          float sx = mod(vPl.x, 12.0), ex = min(min(sx, 12.0 - sx), min(vPl.x, uLen - vPl.x)), ey = min(vPl.y, uH - vPl.y);
+          float sx = mod(vPl.x, 12.0), ex = max(min(min(sx, 12.0 - sx), min(vPl.x, uLen - vPl.x)), 0.0), ey = max(min(vPl.y, uH - vPl.y), 0.0);
+          // (never less than nothing: on glass seen side on, a smoothing sample reads far past the edge, and exp() of that is a flash)
           float bev = 1.0 - smoothstep(0.20, 0.26, min(ex, ey));
           uv += bev * vec2(ex < ey ? 0.008 : 0.0, ex < ey ? 0.0 : 0.008);
           uv = clamp(uv, 0.002, 0.998);

@@ -49,7 +49,8 @@ const FRAG = `
   void main(){
     #include <clipping_planes_fragment>
     float a;
-    if (vQ.z > 0.5 && vQ.z < 1.5) { float x = 1.0 - vQ.x * vQ.x; a = x * x * pow(1.0 - vQ.y, 1.4); }
+    // (held to their range: a smoothing sample just off the edge of a sheet seen side on reads far past it, and squared that's a flash)
+    if (vQ.z > 0.5 && vQ.z < 1.5) { float x = max(0.0, 1.0 - vQ.x * vQ.x); a = x * x * pow(1.0 - clamp(vQ.y, 0.0, 1.0), 1.4); }
     else { float q = max(0.0, 1.0 - dot(vQ.xy, vQ.xy)); a = q * q * (0.35 + 0.65 * q * q); }
     gl_FragColor = vec4(vC * a, 1.0);
   }`;
