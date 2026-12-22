@@ -243,6 +243,9 @@ const SHELL_BODY = `
   float a4 = h13(i4 * 7.0 + vRq * 190.0), b4 = h13(i4.zxy * 9.0 + vRq * 70.0 + 3.0);
   float a16 = h13(i16 * 7.0 + vRq * 230.0), b16 = h13(i16.yzx * 5.0 + vRq * 50.0 + 1.0);
   float a64 = h13(i64 * 7.0 + vRq * 130.0);
+  // (what's finer than a pixel is averaged, or the far side of the bowl would sparkle)
+  float fine = smoothstep(0.7, 2.2, px);
+  a16 = mix(a16, 0.5, fine); b16 = mix(b16, 0.5, fine);
   float rough = texture2D(uNoise, dir.xz * 9.0 + dir.y * 5.0).r;
   float grime = texture2D(uNoise, vB.xy * 3.0 + vRq.xy).r;
   float far = 0.0; vec3 farLight = vec3(0.0);
@@ -282,11 +285,11 @@ const SHELL_BODY = `
     vec3 off = (vec3(a4, b4, h13(i4.yzx * 3.0 + vRq * 90.0)) - 0.5);
     nBump += (viewMatrix * vec4(off, 0.0)).xyz * 0.16 * (1.0 - frame);
     nBump -= slopeOf(0.35 * smoothstep(0.30, 0.55, d4) * -1.0 + 0.04 * smoothstep(0.0, 0.08, d16)) * (1.0 - gone) * 0.8;
-    vec3 glass = redLand ? vec3(0.15, 0.014, 0.012) : vec3(0.008, 0.035, 0.13);
+    vec3 glass = redLand ? vec3(0.20, 0.014, 0.012) : vec3(0.008, 0.045, 0.19);
     glass = mix(vec3(0.03), glass, own);
     vec3 stone = vec3(0.11, 0.10, 0.10) * (0.6 + 0.8 * a16);
     vec3 cellc = mix(glass * (0.6 + 0.8 * a16), stone, cityland);
-    diffuseColor.rgb = mix(cellc * (1.0 - 0.5 * g16) * (1.0 - 0.35 * g64), vec3(0.62, 0.34, 0.10) * (0.7 + 0.6 * grime), frame);
+    diffuseColor.rgb = mix(cellc * (1.0 - 0.5 * g16) * (1.0 - 0.35 * g64), vec3(0.40, 0.21, 0.06) * (0.7 + 0.6 * grime), frame);
     nMetal = mix(mix(0.45, 0.2, cityland), 0.95, frame);
     nRough = mix(mix(0.13 + 0.12 * a16, 0.6, cityland), 0.34, frame);
     vec3 hue = redLand ? mix(vec3(1.0, 0.07, 0.03), vec3(1.0, 0.30, 0.06), b4) : mix(vec3(0.02, 0.25, 1.0), vec3(0.08, 0.60, 1.0), b4);
@@ -295,23 +298,23 @@ const SHELL_BODY = `
     nEmis += hue * own * (1.0 - frame) * (1.0 - cityland) * (0.025 + work * charge * 0.85);
     // streets and windows, seen from the other side of the world
     float win = mix(step(0.70, a64) * smoothstep(0.06, 0.14, d64), 0.24, smoothstep(0.25, 1.0, px));
-    nEmis += (b16 < 0.6 ? hue * own : vec3(1.0, 0.62, 0.28)) * cityland * (1.0 - frame) * win * (0.35 + 1.4 * step(0.5, a16));
+    nEmis += (b16 < 0.6 ? hue * own : vec3(1.0, 0.62, 0.28)) * cityland * (1.0 - frame) * win * (0.35 + 1.4 * mix(step(0.5, a16), 0.5, fine));
     float run = pow(0.5 + 0.5 * sin(ao * 46.0 + uTime * 1.3), 10.0);
-    nEmis += vec3(1.0, 0.58, 0.20) * (seamAt(d1, 0.20, px) * (0.35 + 1.7 * run) + seamAt(d4, 0.05, px) * (0.12 + 0.9 * run));
+    nEmis += vec3(1.0, 0.58, 0.20) * (seamAt(d1, 0.20, px) * (0.35 + 1.7 * run) + seamAt(d4, 0.05, px) * (0.06 + 0.6 * run));
     nEmis += vec3(1.0, 0.55, 0.18) * exp(-round_ / 30.0) * 0.5;
     // the scene's lamp stands over the car; across the bowl the star is somewhere else, so the light there is worked out here
     far = smoothstep(90.0, 330.0, distance(cameraPosition, vWP));
     vec3 n = normalize(-wn + off * 0.45 * (1.0 - frame));
     vec3 sl = pal(vec3(1.0, 0.70, 0.42), vec3(1.0, 0.42, 0.20), vec3(0.42, 0.72, 1.0));
     float gl = pow(max(dot(reflect(-toStar, n), eye), 0.0), 60.0);
-    farLight = sl * (diffuseColor.rgb * 1.5 * max(dot(n, toStar), 0.0) + mix(0.5, 1.4, frame) * gl);
+    farLight = sl * (diffuseColor.rgb * 1.7 * max(dot(n, toStar), 0.0) + mix(0.45, 0.5, frame) * gl);
   }`;
 const SHELL_LIGHT = `
   if (far > 0.0) {
     outgoingLight = mix(outgoingLight, lensLight(farLight) + nEmis, far);
     // air, or what passes for it: the far side of the bowl hangs in the star's own haze
     float deep = 1.0 - exp(-max(distance(cameraPosition, vWP) - 80.0, 0.0) * 0.00075);
-    outgoingLight = mix(outgoingLight, pal(vec3(0.17, 0.055, 0.075), vec3(0.24, 0.035, 0.018), vec3(0.018, 0.075, 0.24)), deep * 0.62);
+    outgoingLight = mix(outgoingLight, pal(mix(vec3(0.15, 0.022, 0.030), vec3(0.018, 0.050, 0.16), smoothstep(-0.35, 0.35, normalize(vDir).x + normalize(vDir).y * 0.35)), vec3(0.17, 0.022, 0.014), vec3(0.012, 0.055, 0.19)), deep * 0.6);
   }`;
 
 // ------------------------------------------------------------------ building
@@ -444,10 +447,10 @@ function build(world) {
       } else put(L, M.ALL, o, p, f, (G) => mast(G, 40 + rnd(c + 0.3) * 50 + far * 50, rnd(c)));
     }
   }
-  for (let i = 0; i < main.N; i += 2) {
+  for (let i = 0; i < main.N; i += 3) {
     if (!onShell(i)) continue;
     const out = isOut(i);
-    for (let q = 0; q < (out ? 5 : 3); q++) {
+    for (let q = 0; q < (out ? 4 : 2); q++) {
       const c = i * 7.13 + q * 3.7;
       const s = rnd(c) < 0.5 ? -1 : 1;
       const lat = s * (main.halfW + 5 + rnd(c + 0.1) ** 1.6 * (out ? 95 : 70));
@@ -472,7 +475,7 @@ function build(world) {
     L.hoop(n++ % 2 ? M.R : M.B, whole ? c.addScaledVector(up, 4) : c, rt, up, main.halfW + (out ? 5 : 8), out ? 2 : 2.6, 48, null, Math.PI * (whole ? 2 : 1.28), whole ? 0 : -Math.PI * 0.14);
   }
   // ---- where a dive leaves the shell, the trusses it hangs on
-  for (let i = 0; i < main.N; i += 9) {
+  for (let i = 0; i < main.N; i += 13) {
     if (onShell(i) || isOut(i) || radius(i) > R - DECK - 8) continue;
     const p = V(F.o[i * 3], F.o[i * 3 + 1], F.o[i * 3 + 2]);
     if (fromOpening(p) < cut * R + 40) continue;
@@ -579,10 +582,10 @@ function radiator(G, K, w, h, n, seed) {
     for (let q = 1; q < cols; q++) {
       const u = q / cols, X = -x + 2 * x * u, top = y0 + hh * (0.8 + 0.2 * u);
       let y = y0;
-      for (const [e, k] of [[0.18, 3.0], [0.42, 1.3], [0.78, 0.35]]) {
+      for (const [e, k] of [[0.3, 3.0], [0.6, 1.7], [0.88, 0.6]]) {
         const y2 = y0 + (top - y0) * e;
         G.mat(k > 2 ? K.hot : K.light, 0.4, 0, k);
-        G.box(X * (1 - 0.1 * e), (y + y2) / 2, z, 0.22, y2 - y, t * 2 + 0.16, 0, 0.01);
+        G.box(X * (1 - 0.1 * e), (y + y2) / 2, z, 0.26, y2 - y, t * 2 + 0.16, 0, 0);
         y = y2;
       }
     }
@@ -629,15 +632,15 @@ function clutter(G, s, far, a, b, c) {
     const h = 0.7 + s * 0.5 * b;
     G.box(0, h / 2, 0, s, h, s * (0.8 + b * 1.6), 0, 0.14);
     G.mat(steel.map((x) => x * 0.6), 0.35, 0.9);
-    G.box(s * 0.1, h + 0.2, s * 0.2, s * 0.5, 0.5, s * 0.6, 0, 0.1);
+    G.box(s * 0.1, h + 0.2, s * 0.2, s * 0.5, 0.5, s * 0.6, 0, 0);
     G.mat(hue, 0.4, 0, 2.6);
-    for (const q of [-1, 1]) G.box(q * (s / 2 + 0.02), h * 0.6, 0, 0.05, 0.14, s * 0.6, 0, 0.01);
+    for (const q of [-1, 1]) G.box(q * (s / 2 + 0.02), h * 0.6, 0, 0.05, 0.14, s * 0.6, 0, 0);
   } else if (c < 0.62) {
     // a duct running with the road
     const l = 6 + s * 3;
     for (const q of [-0.5, 0.5]) G.beam([q * 1.3, 0.7, -l], [q * 1.3, 0.7, l], 0.42);
     G.mat(GOLD.map((x) => x * 0.6), 0.32, 0.95);
-    for (let k = -1; k <= 1; k++) G.box(0, 0.7, k * l * 0.7, 2.9, 1.3, 0.5, 0, 0.1);
+    for (let k = -1; k <= 1; k++) G.box(0, 0.7, k * l * 0.7, 2.9, 1.3, 0.5, 0, 0);
   } else if (c < 0.82) {
     const r = 0.8 + s * 0.32, out = Array.from({ length: 12 }, (_, k) => [Math.cos((k * Math.PI) / 6) * r, Math.sin((k * Math.PI) / 6) * r]);
     G.prism(0, 0, out, -0.3, 1 + s * 0.5, { smooth: true, cap: false });
@@ -651,7 +654,7 @@ function clutter(G, s, far, a, b, c) {
     G.quad([-s * 0.5, 0.93, -s * 0.5], [s * 0.5, 0.93, -s * 0.5], [s * 0.5, 0.93, s * 0.5], [-s * 0.5, 0.93, s * 0.5], [0, 1, 0]);
     G.mat(steel.map((x) => x * 0.4), 0.4, 0.9);
     const n = Math.round(s * 1.6) + 1;
-    for (let k = 0; k <= n; k++) G.box(0, 1, -s * 0.5 + (s * k) / n, s, 0.28, 0.16, 0, 0.02);
+    for (let k = 0; k <= n; k++) G.box(0, 1, -s * 0.5 + (s * k) / n, s, 0.28, 0.16, 0, 0);
   }
   void far;
 }
@@ -919,7 +922,7 @@ const filmed = (a, b, c, k) => `
   float fr = pow(1.0 - fc, 1.6);
   float keep = 1.0 - smoothstep(hw - 1.75, hw - 1.65, ax);
   nEmis += fl * keep * ${k} * (0.10 + 0.55 * fr) * (0.35 + 0.65 * str);
-  nEmis += fl * keep * mir * 0.30;`;
+  nEmis += fl * keep * mir * 0.22;`;
 const ROAD = {
   all: `
   // the cells under the film: long hexes, wired across
@@ -929,12 +932,12 @@ const ROAD = {
   float wire = smoothstep(0.485 - px, 0.495, max(hf.x, hf.y)) * (1.0 - smoothstep(0.25, 0.7, px));
   float cellk = 0.6 + 0.8 * h11(floor(hp.x) * 3.1 + floor(hp.y) * 7.7);
   float mid_ = 1.0 - smoothstep(hw - 1.75, hw - 1.65, ax);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.018, 0.034) * cellk + vec3(0.30, 0.17, 0.05) * wire, mid_ * (1.0 - paint * wear) * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.018, 0.034) * cellk + vec3(0.13, 0.08, 0.035) * wire, mid_ * (1.0 - paint * wear) * 0.85);
   nMetal = mix(nMetal, 0.35, mid_); nRough = mix(nRough, 0.10 + 0.10 * n1.r + 0.25 * wire, mid_ * (1.0 - paint * wear));
   wetness = mix(wetness, 0.8, mid_);
-  ${filmed('vec3(1.0, 0.06, 0.10)', 'vec3(1.0, 0.50, 0.12)', 'vec3(0.05, 0.26, 1.0)', '0.62')}`,
-  red: filmed('vec3(1.0, 0.05, 0.04)', 'vec3(1.0, 0.36, 0.06)', 'vec3(1.0, 0.07, 0.22)', '0.40'),
-  blue: filmed('vec3(0.02, 0.22, 1.0)', 'vec3(0.10, 0.70, 1.0)', 'vec3(0.10, 0.10, 1.0)', '0.40'),
+  ${filmed('vec3(1.0, 0.06, 0.10)', 'vec3(1.0, 0.50, 0.12)', 'vec3(0.05, 0.26, 1.0)', '0.36')}`,
+  red: filmed('vec3(1.0, 0.05, 0.04)', 'vec3(1.0, 0.36, 0.06)', 'vec3(1.0, 0.07, 0.22)', '0.26'),
+  blue: filmed('vec3(0.02, 0.22, 1.0)', 'vec3(0.10, 0.70, 1.0)', 'vec3(0.10, 0.10, 1.0)', '0.26'),
 };
 
 // ------------------------------------------------------------------ sky and light
