@@ -115,13 +115,13 @@ const ROAD = `
     float fibre = 0.86 + 0.28 * n3.g;
     vec3 stock = vec3(0.038, 0.034, 0.066) * (0.75 + 0.6 * n1.r);
     // the screen
-    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vec2(x, s) / 0.62;
+    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vec2(x, s) / 0.40;
     float fw = max(fwidth(q.x), fwidth(q.y));
-    float tone = 0.06 + 0.52 * smoothstep(w * 0.35, w, ax) + 0.10 * sin(s * 0.0449 * 2.0);
+    float tone = 0.05 + 0.50 * smoothstep(w * 0.45, w, ax) + 0.10 * sin(s * 0.0449 * 2.0);
     float rr = sqrt(clamp(tone, 0.0, 0.9)) * 0.56;
     float dot1 = mix(1.0 - smoothstep(rr - fw, rr + fw, length(fract(q) - 0.5)), tone, smoothstep(0.35, 0.9, fw));
     vec3 ink = lensLight(side > 0.5 ? vec3(0.030, 0.105, 0.42) : vec3(0.40, 0.030, 0.045));
-    diffuseColor.rgb = mix(stock, ink, dot1 * 0.85) * fibre;
+    diffuseColor.rgb = mix(stock, ink, dot1 * 0.62) * fibre;
     nRough = mix(0.62, 0.30, smoothstep(0.42, 0.6, n2.r)); nMetal = 0.0;
     wetness = 0.30 * smoothstep(0.42, 0.6, n2.r);
     nBump = (viewMatrix * vec4((n3.b - 0.5) * 0.12, 0.0, (n3.a - 0.5) * 0.12, 0.0)).xyz;

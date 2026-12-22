@@ -93,7 +93,7 @@ const PAGE_BODY = `
   stock *= 1.0 - 0.62 * exp(-gut * 0.09);
   stock *= 1.0 - 0.9 * cut;
   // two inks through their screens, laid over each other
-  float rt = tx.b * 1.25, bt = tx.a * 1.25;
+  float ton = uSpread < 0.5 ? 0.85 : 1.2, rt = tx.b * ton, bt = tx.a * ton;
   float rd = dots(pm, 1.309, 1.7, rt) * rl, bd = dots(pm, 0.262, 1.7, bt) * bl;
   vec3 c = stock;
   c *= mix(vec3(1.0), vec3(0.80, 0.045, 0.055), rd * 0.94);
