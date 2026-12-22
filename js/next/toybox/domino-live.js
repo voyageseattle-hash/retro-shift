@@ -69,7 +69,7 @@ const BODY = (light) => `
     nBump += (bx * d.x + by * d.y) / R * pip * 0.55 - (bx * d.x + by * d.y) / R * lip * 0.4;
     col = mix(col, vec3(0.80, 0.45, 0.14), pin); nMetal = mix(nMetal, 1.0, pin); nRough = mix(nRough, 0.18, pin);
     nBump -= (bx * p.x + by * p.y) * 2.2 * pin;
-    nEmis += vec3(${light.map((x) => x.toFixed(3)).join(',')}) * pip * (0.55 + 0.35 * smoothstep(R, 0.0, r));
+    nEmis += vec3(${light.map((x) => x.toFixed(3)).join(',')}) * pip * (0.34 + 0.22 * smoothstep(R, 0.0, r));
   }
   diffuseColor.rgb = col;
   nEmis += vC3 * (0.05 + 0.30 * rim);`;
