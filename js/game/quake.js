@@ -24,6 +24,7 @@ import { boardTexture } from '../world/signs.js';
 import { mulberry32, smoothstep, clamp } from '../core/util.js';
 import { Telegraph } from './hazards.js';
 import { patchWave } from '../world/fx.js';
+import { NextQuake } from '../next/quake.js';
 
 const _v = new THREE.Vector3();
 const _d = new THREE.Vector3();
@@ -179,7 +180,12 @@ export class Quake {
     picked.forEach((z, k) => (z.role = roles[k] || 'fault'));
     this.zones = picked.sort((a, b) => a.u0 - b.u0);
     this.on = true;
-    for (const z of this.zones) this.buildZone(z);
+    // (NEXT GEN draws the acts its own way over the same numbers: js/next/quake.js)
+    this.next = world.layers.next ? new NextQuake(this) : null;
+    for (const z of this.zones) {
+      this.buildZone(z);
+      this.next?.zone(z);
+    }
     this.buildVolcanoes();
     // a respawn inside a torn zone could put a car back on the lip at walking pace: send it back to the run-up
     const rp = world.respawnPoint.bind(world);
@@ -424,6 +430,7 @@ export class Quake {
       g.add(body, crater);
       this.group.add(g);
       this.volcanoes.push({ g, body, crater, x, z: zz, top: y0 + H, Rc });
+      this.next?.volcano(this.volcanoes.at(-1), R0, H);
     }
   }
 
@@ -512,7 +519,7 @@ export class Quake {
     this.heat = this.act >= 2 ? lv : 0;
     for (const z of this.zones) {
       if (z.shape && z.splitting) this.split(z, dt);
-      this.drawZone(z, env, lv, viewer);
+      (this.next || this).drawZone(z, env, lv, viewer);
     }
     this.updateRubble(dt, viewer);
     if (this.act >= 2) {
@@ -520,6 +527,7 @@ export class Quake {
       this.updateVolcanoes(dt);
       this.updateBombs(dt, viewer);
     }
+    this.next?.update(dt);
     // dust along the road edges near the player while the ground shakes
     if (env > 0.3 && R.near(R.player) && Math.random() < env * 0.5) {
       const g = R.player.gnd;
@@ -928,6 +936,7 @@ export class Quake {
     this.group.add(root, ring);
     const ob = { path: main, i, f: main.frac(i), lat, w: r * 1.2, len: r * 1.1, h: r * 1.8, mask, type: 'block', root, sweep: 0, phase: 0, baseLat: lat, rubble: true };
     this.rubble.push({ ob, root, ring, t: 0, fall: 0.95, r, mask, z, s, lat, landed: false, spin: { x: 2 + Math.random() * 3, y: 1 + Math.random() * 3 } });
+    this.next?.rock(this.rubble.at(-1));
   }
 
   removeRock(rk) {
@@ -937,6 +946,7 @@ export class Quake {
     const o = W.obstacles.indexOf(rk.ob);
     if (o >= 0) W.obstacles.splice(o, 1);
     this.group.remove(rk.root, rk.ring);
+    this.next?.dropRock(rk);
     rk.root.traverse((q) => q.geometry?.dispose());
     rk.ring.geometry.dispose();
     // Race.smash will turn this root back on in a while: give it one that isn't in the scene
@@ -1153,6 +1163,7 @@ export class Quake {
     trail.renderOrder = 6;
     this.group.add(tele.fx, rk, trail);
     this.bombs.push({ t: 0, T, x: at.x, y, z: at.z, src: V, tele, rock: rk, trail, hit: false, h: 70 + Math.random() * 40, radius: 5 });
+    this.next?.bomb(this.bombs.at(-1));
   }
 
   updateBombs(dt, viewer) {
@@ -1195,6 +1206,7 @@ export class Quake {
         this.group.remove(b.tele.fx, b.rock, b.trail);
         b.tele.dispose();
         b.trail.geometry.dispose();
+        this.next?.dropBomb(b);
         this.bombs.splice(k, 1);
       }
     }
@@ -1348,5 +1360,6 @@ export class Quake {
       }
       P.needsUpdate = true;
     }
+    this.next?.plate(z, k);
   }
 }
