@@ -68,7 +68,9 @@ function boardMask() {
     c.globalCompositeOperation = 'source-in';
     c.fillStyle = '#0f0';
     c.fillRect(0, 0, t.width, t.height);
+    g.filter = 'blur(2.5px)'; // (its finest lines would break into crumbs at this size: only the bold ones are let in)
     g.drawImage(t, 0, (S - t.height) / 2);
+    g.filter = 'none';
     BOARD.needsUpdate = true;
   };
   img.src = 'assets/splash/ff-lines.webp';
