@@ -203,7 +203,7 @@ function terrace(L, mask, x, y0, z, w, h, d, yaw) {
   G.mat(PAPER[wk], 0.5, 0.15, 0, KIND.PLAIN, seed);
   for (const s of [-1, 1]) facet(G, x, z, y0, at(s * W, h - e, -D), at(s * W, h - e, D), at(s * W, h - 0.2, 0));
   for (const s of [-1, 1]) {
-    G.mat(s < 0 ? FOIL[wk] : PAPER[wk], s < 0 ? 0.3 : 0.45, s < 0 ? 1 : 0.2);
+    G.mat(s < 0 ? FOIL[wk].map((c) => c * 0.8) : PAPER[wk].map((c) => c * 1.5 + 0.02), s < 0 ? 0.42 : 0.5, s < 0 ? 0.7 : 0.1);
     facet(G, x, z, y0, at(-W, h - e, s * D), at(W, h - e, s * D), at(W, h - 0.2, 0), at(-W, h - 0.2, 0));
   }
   G.mat(LOOK[wk].hot, 0.4, 0, 1.8);
