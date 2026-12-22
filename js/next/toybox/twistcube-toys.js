@@ -5,7 +5,8 @@ import { M } from '../../world/shift.js';
 import { ToyGeo, T, PAINT, paintOf } from './kit.js';
 
 const TAU = Math.PI * 2;
-const SIX = [PAINT.white, PAINT.cherry, PAINT.violet, PAINT.cobalt, PAINT.yellow, PAINT.mint];
+// the cube's colours, less the other world's
+const STUDS = (mask) => (mask === M.R ? [PAINT.white, PAINT.coral, PAINT.yellow, PAINT.brass] : [PAINT.white, PAINT.sky, PAINT.yellow, PAINT.mint]);
 const GOLD = [1, 0.56, 0.08];
 
 export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
@@ -19,8 +20,8 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
   };
   const worldOf = (k) => (k % 2 ? M.B : M.R);
   // a lantern: a glass bulb in a brass cage
-  const lantern = (u, v, h, r) => {
-    const G = at(u, v, M.ALL);
+  const lantern = (u, v, h, r, mask = M.ALL) => {
+    const G = at(u, v, mask);
     G.mat(GOLD, 0.1, 0, 2.1, T.LAMP);
     G.lathe([u, h, v], [[0, -r], [r * 0.72, -r * 0.62], [r, 0], [r * 0.72, r * 0.62], [0, r]], { n: 12 });
     G.mat(PAINT.brass, 0.18, 1, 0, T.METAL);
@@ -35,7 +36,7 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
   for (let k = 0; k < 4; k++) {
     const u = (k === 0 || k === 3 ? 1 : -1) * 103, v = (k < 2 ? 1 : -1) * 103;
     const mask = worldOf(k), L = paintOf(mask);
-    const G = at(u, v, mask), Y = at(u, v, M.ALL);
+    const G = at(u, v, mask), Y = G; // (all of a toy goes with its world: no loose rings left hanging in the other)
     G.mat(L.deep, 0.2, 0, 0, T.PLASTIC);
     G.lathe([u, 0, v], [[20, 0], [20, 1], [19, 1.8], [0, 1.8]], { n: 32 });
     G.mat(L.light, 0.3, 0, 1.8, T.LAMP);
@@ -52,7 +53,7 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
         Q.lathe([u, h, v], [[r - w, w], [2.4, w * 0.8]], { n: 28 });
         Q.lathe([u, h, v], [[2.4, -w * 0.8], [r - w, -w]], { n: 28 });
       });
-      lantern(u, v, 35, 2.2);
+      lantern(u, v, 35, 2.2, mask);
     } else if (k === 1) {
       // building blocks, each turned a little on the one under it
       let h = 1.8;
@@ -72,12 +73,12 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
         }
         h += t;
       });
-      lantern(u, v, h + 3, 2);
+      lantern(u, v, h + 3, 2, mask);
     } else if (k === 2) {
       // a maypole of pennants
       G.mat(L.trim, 0.2, 1, 0, T.METAL);
       G.lathe([u, 0, v], [[2.4, 1.5], [1.1, 5], [0.8, 36]], { n: 12 });
-      lantern(u, v, 38, 2.2);
+      lantern(u, v, 38, 2.2, mask);
       for (let j = 0; j < 4; j++) {
         const a = Math.PI / 4 + (j * Math.PI) / 2, ex = u + Math.cos(a) * 24, ez = v + Math.sin(a) * 24;
         const p = (t) => [u + (ex - u) * t, 34 - 33 * t - Math.sin(t * Math.PI) * 2.2, v + (ez - v) * t];
@@ -101,7 +102,7 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
       G.mat(L.paint, 0.15, 0, 0, T.PLASTIC);
       G.lathe([u, 34.4, v], [[0, 0], [12.4, 0], [12.8, 0.8], [12.2, 1.8], [0, 2]], { n: 28 });
       G.lathe([u, 1.8, v], [[13, 0], [13, 1.4], [9, 1.8]], { n: 28 });
-      lantern(u, v, 38.6, 2);
+      lantern(u, v, 38.6, 2, mask);
     }
   }
 
@@ -110,7 +111,7 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
     const c = Math.round(Math.cos((k * Math.PI) / 2)), sn = Math.round(Math.sin((k * Math.PI) / 2));
     const X = (lat, rad, h) => [lat * c - rad * sn, h, lat * sn + rad * c];
     const mask = worldOf(k), L = paintOf(mask), RAD = 121, TOP = 13;
-    const o = X(0, 100, 0), G = at(o[0], o[2], mask), Y = at(o[0], o[2], M.ALL);
+    const o = X(0, 100, 0), G = at(o[0], o[2], mask), Y = G;
     const yaw = -(k * Math.PI) / 2;
     for (const lat of [-38, 0, 38]) {
       const p = X(lat, RAD, 0);
@@ -129,14 +130,14 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
     // the six colours along it, as enamel studs
     for (let j = 0; j < 12; j++) {
       const q = X(-33 + j * 6, RAD, TOP + 0.9);
-      Y.mat(SIX[j % 6], 0.1, 0, 0.18, T.PLASTIC);
+      Y.mat(STUDS(mask)[j % 4], 0.1, 0, 0.18, T.PLASTIC);
       Y.box(q[0], q[1], q[2], 3.7, 1.9, 2.5, yaw, 0.35);
     }
     for (const lat of [-D, D]) {
       const p = X(lat, RAD, 0);
       Y.mat(PAINT.brass, 0.2, 1, 0, T.METAL);
       Y.beam([p[0], 10.5, p[2]], [p[0], TOP - 0.8, p[2]], 0.12);
-      lantern(p[0], p[2], 9, 1.3);
+      lantern(p[0], p[2], 9, 1.3, mask);
     }
   }
 
@@ -177,7 +178,7 @@ export function faceToys({ S, R, D, HALF_W: HW, roadClear }) {
       G.mat(PAINT.steel, 0.25, 1, 0, T.METAL);
       G.lathe([Math.cos(a) * 9.8, 2.3, Math.sin(a) * 9.8], [[0.7, 0], [0.7, 0.45], [0, 0.6]], { n: 6, smooth: false });
     }
-    lantern(0, 0, 15.6, 2.4);
+    lantern(0, 0, 15.6, 2.4, M.ALL);
   }
   return out;
 }

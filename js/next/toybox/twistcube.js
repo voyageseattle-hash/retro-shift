@@ -6,7 +6,6 @@
 import * as THREE from '../../../vendor/three.js';
 import { M, COLORS } from '../../world/shift.js';
 import { NEXT, patchNext } from '../shade.js';
-import { dark } from '../parts.js';
 import { roomEnv, TOYBOX } from './room.js';
 import { toys, ToyGeo, T, PAINT } from './kit.js';
 import { faceToys, stampToys } from './twistcube-toys.js';
@@ -111,17 +110,30 @@ const BODY = `
     vec3 surf; float sr;
     if (kind > 0.5) {
       // fresh deck: dark glassy composite, inlaid with little square stickers in a check
-      vec2 tq = vec2((rq.x + HW) / 4.3, rq.y / 5.5), ti = floor(tq), tf = abs(fract(tq) - 0.5);
-      float in1 = max(tf.x * 4.3 - 1.75, tf.y * 5.5 - 2.35);
-      float on = step(0.5, fract((ti.x + ti.y) * 0.5)) * (1.0 - smoothstep(-aa * 0.5, aa * 0.5 + 0.02, in1)) * step(abs(rq.x), HW - 2.6);
-      on = mix(on, 0.36, smoothstep(0.8, 2.4, fine));
-      float hs = h21(ti + 0.37);
+      vec2 tz = vec2(2.2, 2.75), tq = vec2((rq.x + HW) / tz.x, rq.y / tz.y), ti = floor(tq);
+      vec2 tp = (fract(tq) - 0.5) * tz, tb = abs(tp) - (tz * 0.5 - vec2(0.62));
+      float in1 = length(max(tb, 0.0)) + min(max(tb.x, tb.y), 0.0) - 0.42; // a rounded square, metres from its rim
+      float hs = h21(ti + 0.37), patchy = step(0.40, h21(floor(ti / vec2(3.0, 9.0)) + 5.1));
+      float cover = 1.0 - smoothstep(-aa * 0.5, aa * 0.5 + 0.02, in1);
+      float there = step(abs((ti.x + 0.5) * tz.x - HW), HW - 3.2) * mix(step(0.86, hs), step(0.5, fract((ti.x + ti.y) * 0.5)), patchy);
+      float on = there * mix(cover, 0.62, smoothstep(0.8, 2.4, fine));
+      float nearT = 1.0 - smoothstep(0.06, 0.4, fine);
+      // the rims of the little stickers stand up and catch the light
+      vec2 rn = abs(tb.x - tb.y) < 0.12 ? sign(tp) * 0.7 : tb.x > tb.y ? vec2(sign(tp.x), 0.0) : vec2(0.0, sign(tp.y));
+      float rimT = there * smoothstep(-0.2, -0.05, in1) * cover * nearT;
       vec3 base = glass ? paint * 0.085 + 0.012 : vec3(0.040, 0.038, 0.048);
       vec3 tile = glass ? paint * (0.16 + 0.34 * hs) + 0.01 : vec3(0.12, 0.11, 0.14) * (0.5 + hs);
-      surf = mix(base * (0.7 + 0.7 * grit2.r), tile, on);
+      surf = mix(base * (0.7 + 0.7 * grit2.r) * (1.0 - 0.6 * there * nearT * smoothstep(0.35, 0.0, in1)), tile, on);
+      surf += (glass ? paint * 0.35 + 0.05 : vec3(0.22)) * rimT;
       sr = mix(0.36 + 0.3 * (grit2.r - 0.5), 0.10 + 0.12 * grit.r, on);
       nBump += (viewMatrix * vec4(eu * (grit2.b - 0.5) + ev * (grit2.a - 0.5), 0.0)).xyz * 0.30 * road * (1.0 - on) * (1.0 - smoothstep(0.1, 0.6, fine));
-      if (glass) nEmis = mix(nEmis, paint * (0.018 + 0.05 * on * hs), road);
+      // joints between the lengths of deck, with a stud at each end
+      float jy = abs(fract(rq.y / 22.0) - 0.5) * 22.0 - 10.9;
+      surf *= 1.0 - 0.85 * smoothstep(-aa, aa * 0.5, jy) * nearT;
+      vec2 st = vec2(d - HW + 3.0, abs(fract(rq.y / 5.5) - 0.5) * 5.5);
+      float stud = (1.0 - smoothstep(0.17, 0.17 + aa, length(st))) * nearT * road;
+      surf = mix(surf, vec3(0.55, 0.56, 0.6), stud); nMetal = max(nMetal, stud); sr = mix(sr, 0.2, stud);
+      if (glass) nEmis = mix(nEmis, paint * (0.018 + 0.05 * on * hs + 0.16 * rimT), road);
       // rubber laid down where the cars run
       surf *= 1.0 - 0.35 * exp(-pow((d - HW * 0.42) / 1.3, 2.0));
     } else {
@@ -139,7 +151,8 @@ const BODY = `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6) , mark * fresh * (0.6 + 0.4 * grit2.r));
     float kerb = smoothstep(HW - 2.0 - aa, HW - 2.0 + aa, d) * road;
     float blk = every(rq.y / 6.0, 0.5);
-    vec3 kc = lensLight(sideC);
+    // (red's kerb is only red where the red world shows, blue's only blue in its own)
+    vec3 kc = mix(vec3(0.10), sideC, cl.x > 0.0 ? uSunW : uMoonW);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.50), kc * 0.75, blk) * (0.75 + 0.3 * grit2.r), kerb * mix(0.45, 1.0, fresh));
     nRough = mix(nRough, 0.25, kerb);
     vec3 thread = kind > 0.5 && glass ? mix(sideC, paint / max(max(paint.r, paint.g), max(paint.b, 0.01)), 0.0) : sideC;
@@ -367,7 +380,8 @@ export function nextRail(G, path, i, side, color) {
   const strip = (l0, y0, l1, y1) => { const w = Math.hypot(l1 - l0, y1 - y0), u = i * path.ds; G.quad(P(i, l0, y0), P(j, l0, y0), P(j, l1, y1), P(i, l1, y1), null, [[u, 0], [u + path.ds, 0], [u + path.ds, w], [u, w]]); };
   const col = HOT(color), gold = color !== COLORS.red && color !== COLORS.blue;
   const long = Math.floor(i / 5) % 2 === 0;
-  G.mat(gold ? (long ? PAINT.yellow : PAINT.black) : long ? dark(col, 0.6) : PAINT.white, 0.22, 0, 0, T.PLASTIC);
+  // (the frame shows through both lenses, so its plates are nobody's colour: the slot of light says which side it is)
+  G.mat(long ? (gold ? PAINT.yellow : [0.045, 0.045, 0.055]) : gold ? PAINT.black : PAINT.white, 0.22, 0, 0, T.PLASTIC);
   strip(-0.45, 0.02, -0.12, 0.42);
   G.mat([0.05, 0.05, 0.06], 0.28, 0, 0, T.PLASTIC);
   strip(-0.12, 0.42, 0.06, 0.62);
@@ -391,8 +405,11 @@ export function nextExpress(G, p) {
   const strip = (i, l0, y0, l1, y1, uv = null) => G.quad(P(i, l0, y0), P(i + 1, l0, y0), P(i + 1, l1, y1), P(i, l1, y1), null, uv);
   for (let i = 0; i < p.N - 1; i++) {
     const u = i * p.ds, uv = [[u, -hw], [u + p.ds, -hw], [u + p.ds, hw], [u, hw]];
-    G.mat([0.055, 0.045, 0.030], 0.26, 0, 0, T.PLASTIC, 0.3);
+    // boards of dark lacquer, two tones, a groove down each lane and a brass inlay
+    G.mat(i % 2 ? [0.085, 0.060, 0.030] : [0.040, 0.031, 0.022], i % 2 ? 0.16 : 0.34, 0, 0, T.PLASTIC, 0.3);
     strip(i, -hw + 0.9, 0.34, hw - 0.9, 0.34, uv);
+    G.mat(PAINT.brass, 0.2, 1, 0, T.METAL);
+    for (const l of [-hw * 0.62, hw * 0.62]) strip(i, l - 0.09, 0.352, l + 0.09, 0.352, uv);
     for (const s of [-1, 1]) {
       G.mat(Math.floor(i / 2) % 2 ? PAINT.yellow : PAINT.black, 0.2, 0, 0, T.PLASTIC);
       strip(i, s * (hw - 0.9), 0.35, s * hw, 0.42);
@@ -401,8 +418,11 @@ export function nextExpress(G, p) {
       strip(i, s * (hw - 1.15), 0.36, s * (hw - 0.92), 0.36);
     }
     if (i % 6 === 0 && i < p.N - 3) {
-      G.mat([1, 0.56, 0.06], 0.3, 0, 1.5, T.LAMP);
-      for (const s of [-1, 1]) G.quad(P(i, s * 3.2, 0.37), P(i + 1, 0, 0.37), P(i + 2, 0, 0.37), P(i + 1, s * 3.2, 0.37));
+      const Q = (q, lat) => p.wpoint(i + Math.floor(q), lat, 0.37, V()).lerp(p.wpoint(i + Math.floor(q) + 1, lat, 0.37, V()), q % 1).toArray();
+      for (const [q0, q1, k] of [[0, 0.12, 0.9], [0.28, 0.42, 1.3], [0.6, 0.88, 1.8]]) {
+        G.mat([1, 0.56, 0.06], 0.3, 0, k, T.LAMP);
+        for (const s of [-1, 1]) G.quad(Q(q0, s * 3.2), Q(q0 + 1, 0), Q(q1 + 1, 0), Q(q1, s * 3.2));
+      }
     }
   }
 }
@@ -450,9 +470,17 @@ export function nextPlank(G, main, i, pw, n) {
 export const nextPad = (world, m, i, w, mask) => toys(world).mesh(mask, (G, L) => {
   const V = () => new THREE.Vector3();
   for (let k = 0; k < 3; k++) {
-    const i0 = m.wrap(i + k * 2), P = (di, la) => m.wpoint(m.wrap(i0 + di), la, 0.27, V()).toArray();
+    const i0 = m.wrap(i + k * 2);
+    // (between the road's own points too: q a fraction along from the arrow's foot)
+    const P = (q, la, h) => { const n = Math.floor(q); return m.wpoint(m.wrap(i0 + n), la, h, V()).lerp(m.wpoint(m.wrap(i0 + n + 1), la, h, V()), q - n).toArray(); };
+    const arrow = (q0, q1, g, h) => { for (const s of [-1, 1]) G.quad(P(q0, s * (w - g), h), P(q0 + 1, 0, h), P(q1 + 1, 0, h), P(q1, s * (w - g), h)); };
+    G.mat(L.deep, 0.14, 0, 0, T.PLASTIC);
+    arrow(-0.1, 1.02, -0.25, 0.25);
     G.mat(L.light, 0.3, 0, 2.2, T.LAMP);
-    for (const s of [-1, 1]) G.quad(P(0, s * w), P(1, 0), P(2, 0), P(1, s * w));
+    arrow(0.62, 0.84, 0, 0.28);
+    G.mat(L.light, 0.3, 0, 1.0, T.LAMP);
+    arrow(0.08, 0.2, 0, 0.28);
+    arrow(0.36, 0.48, 0, 0.28);
   }
 }, { shadow: false });
 // A group of frame pieces: draw is a list of (G) => ...
@@ -461,14 +489,19 @@ export const nextFrame = (world, draw, parent) => {
   return parent;
 };
 
+// Wood seen from across a room: its grain drawn k times as big, from vertex n on.
+const broad = (G, n, k) => { for (let i = n; i < G.n; i++) { G.a[i * 17 + 13] *= k; G.a[i * 17 + 14] *= k; } };
+
 // ------------------------------------------------------------------ the stand, and the song written round its foot
 const NOTE = { U: PAINT.white, F: PAINT.cherry, D: PAINT.violet, B: PAINT.cobalt, L: PAINT.yellow, R: PAINT.mint };
 export function nextStand(world, { H, STAND, SONG }) {
   const K = toys(world), G = K.g(M.ALL, 0, 0);
   const y0 = -H - STAND;
   // turned wood: a cup under the cube, a neck, a bead, a wide foot with brass let into it
-  G.mat([0.34, 0.14, 0.05], 0.2, 0, 0, T.WOOD, 0.3);
+  const n0 = G.n;
+  G.mat([0.34, 0.14, 0.05], 0.16, 0, 0, T.WOOD, 0.3);
   G.lathe([0, y0, 0], [[121, 0], [122, 3], [119, 6], [112, 7.5], [70, 11], [44, 17], [30, 26], [24, 36], [23, 42], [29, 46], [31, 49], [29, 52], [23, 55], [26, 61], [40, 66.5], [60, STAND - 1.2]], { n: 64 });
+  broad(G, n0, 0.09);
   G.mat(PAINT.brass, 0.16, 1, 0, T.METAL);
   G.lathe([0, y0, 0], [[123.4, 2.2], [124.2, 3.6], [123, 5]], { n: 64 });
   G.lathe([0, y0, 0], [[32, 47.6], [33, 49], [32, 50.4]], { n: 40 });
@@ -509,6 +542,7 @@ function env(e, world) {
   const shelf = toys(world).mesh(M.ALL, (G) => {
     G.mat([0.30, 0.125, 0.045], 0.24, 0, 0, T.WOOD, 0.15);
     G.box(0, y - 16, (300 - wall) / 2, 1500, 32, wall + 300, 0, 4);
+    broad(G, 0, 0.07);
     G.mat(PAINT.brass, 0.2, 1, 0, T.METAL);
     G.box(0, y - 16, 300.5, 1496, 5, 2, 0, 0.6);
   }, { shadow: false });
