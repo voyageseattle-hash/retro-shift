@@ -13,6 +13,7 @@ const TAU = Math.PI * 2;
 const V = () => new THREE.Vector3();
 const PINK = [0.75, 0.16, 0.26], TEAL = [0.04, 0.42, 0.36], AMBER = [0.85, 0.30, 0.03];
 const BULBS = [[1, 0.62, 0.12], [1, 0.22, 0.34], [0.12, 0.85, 0.62], [1, 0.36, 0.06]];
+const INK = { D: [[[0, 0], [0, 1], [0.6, 1], [1, 0.7], [1, 0.3], [0.6, 0], [0, 0]]], M: [[[0, 0], [0, 1], [0.5, 0.35], [1, 1], [1, 0]]] };
 const LETTERS = 'ABCRSTUNXEHO★';
 const worldOf = (k) => (k % 2 ? M.R : M.B);
 const plastic = (c, r = 0.16) => [c, r, 0, 0, T.PLASTIC];
@@ -162,8 +163,16 @@ export function dominoSet(world, L) {
         G.quad(at(-w * 0.3, h * 0.12, s * 4.38), at(w * 0.3, h * 0.12, s * 4.38), at(w * 0.3, h * 0.6, s * 4.38), at(-w * 0.3, h * 0.6, s * 4.38), nrm);
         G.mat(PAINT.cherry, 0.3, 0, 0.35, T.PLASTIC);
         G.box(...at(0, h * 0.36, s * 4.4), 0.2, h * 0.4, 0.08, yaw, 0.01);
-        for (const a of [-0.22, -0.08, 0.08, 0.22]) for (const b of [0.25, 0.47]) G.lathe(at(a * w, h * b, s * 4.39), [[h * 0.055, 0], [0, 0.06]], { axis: nrm, n: 14 });
+        for (const a of [-0.22, -0.08, 0.08, 0.22]) for (const b of [0.25, 0.47]) G.lathe(at(a * w, h * b, s * 4.39), [[h * 0.055, 0], [0, 0.06]], { axis: nrm, n: 32 });
+        // its name along the lid, in raised gold; a gold line round the picture
+        G.mat(PAINT.brass, 0.2, 1, 0.12, T.METAL);
+        const lw = w * 0.085;
+        'DOMINO'.split('').forEach((ch, q) => { for (const st of INK[ch] || GLYPH[ch]) for (let e = 0; e + 1 < st.length; e++) { const g = (p) => at((w * (q - 2.5) * 0.14 + (p[0] - 0.5) * lw) * s, h * (0.79 + p[1] * 0.14), s * 4.53); G.beam(g(st[e]), g(st[e + 1]), h * 0.011); } });
+        const C = [[-0.3, 0.12], [0.3, 0.12], [0.3, 0.6], [-0.3, 0.6]];
+        for (let q = 0; q < 4; q++) { const [a, b] = C[q], [c, e] = C[(q + 1) % 4]; G.beam(at(a * w, h * b, s * 4.38), at(c * w, h * e, s * 4.38), 0.09); }
       }
+      G.mat(PAINT.brass, 0.25, 1, 0, T.METAL);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) G.box(...at(a * w * 0.475, 0.5, b * 4.25), 0.9, 1.0, 0.9, yaw, 0.12);
       bulk(L, M.R, x, y0 + h / 2, z, w, h, 9, yaw);
     }
     if (d.dominoes?.crane) craneTower(K, L, craneSpot(world, path));
@@ -181,25 +190,35 @@ export function dominoSet(world, L) {
   const step = Math.max(1, Math.round(2.4 / ds));
   for (const side of [1, -1]) {
     const mid = hw + 7;
+    // (it stops for any other lane that crosses the rug here)
+    const open = [];
+    for (let i = 0; i <= N; i += step) {
+      const p = main.point(i % N, side * mid, 0, V());
+      open[i] = world.paths.every((q) => { if (q === main) return true; for (let k = 0; k < q.N; k += 2) if (q.py[k] < rugY + 5 && (q.px[k] - p.x) ** 2 + (q.pz[k] - p.z) ** 2 < (q.halfW + 4.5) ** 2) return false; return true; });
+    }
     const strand = (mask, ph, col) => {
       // (a length of plait per map square's worth, so what's behind you isn't drawn)
       const run = Math.round(120 / ds / step) * step;
       for (let i0 = 0; i0 < N; i0 += run) {
-        const pts = [];
+        let pts = [];
+        const lay = () => {
+          if (pts.length > 1) { const G = K.g(mask, pts[0][0], pts[0][2]); G.mat(col, 0.95, 0, 0, T.FELT, ph); G.tube(pts, 0.95, { n: 6 }); }
+          pts = [];
+        };
         for (let i = i0; i <= Math.min(N, i0 + run); i += step) {
+          if (!open[i]) { lay(); continue; }
           const a = (i / N) * Math.round(lap / 11) * TAU + ph;
-          const p = main.point(i, side * (mid + Math.sin(a) * 2.3), 0, V());
+          const p = main.point(i % N, side * (mid + Math.sin(a) * 2.3), 0, V());
           pts.push([p.x, rugY + 0.62 + Math.cos(a * 2) * 0.36, p.z]);
         }
-        const G = K.g(mask, pts[0][0], pts[0][2]);
-        G.mat(col, 0.95, 0, 0, T.FELT, ph);
-        if (pts.length > 1) G.tube(pts, 0.95, { n: 6 });
+        lay();
       }
     };
     strand(M.R, 0, [0.55, 0.05, 0.05]);
     strand(M.B, TAU / 3, [0.03, 0.14, 0.55]);
     strand(M.ALL, (2 * TAU) / 3, [0.62, 0.42, 0.14]);
     for (let i = 0, q = 0; i < N; i += Math.max(1, Math.round(1.7 / ds)), q++) {
+      if (!open[Math.round(i / step) * step]) continue;
       const a = main.point(i, side * (hw + 10.2), 0, V()), b = main.point(i, side * (hw + 13 + (q % 3) * 0.5), 0, V());
       const G = K.g(worldOf(q), a.x, a.z);
       G.mat(q % 2 ? [0.5, 0.06, 0.05] : [0.04, 0.16, 0.5], 0.95, 0, 0, T.FELT);

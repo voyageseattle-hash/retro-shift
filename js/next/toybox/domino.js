@@ -44,14 +44,21 @@ const EBONY = (tone) => `
   float pip = on * (1.0 - smoothstep(1.35, 1.35 + aa, r)), lip = on * smoothstep(1.75, 1.45, r) * (1.0 - pip);
   col = mix(col, vec3(0.66, 0.60, 0.50) * (0.75 + 0.35 * g2), pip);
   col *= 1.0 - 0.7 * lip;
-  glow += vec3(1.0, 0.88, 0.66) * pip * 0.16;
+  // (a drilled dish: a dark lip, its far wall catching the light, a gold ring let in round it)
+  float dish = pip * smoothstep(0.5, 1.35, r);
+  vec3 ex = (viewMatrix * vec4(normalize(dFdx(vWP) * dFdx(x) + dFdy(vWP) * dFdy(x) + 1e-6), 0.0)).xyz, es = (viewMatrix * vec4(normalize(dFdx(vWP) * dFdx(s) + dFdy(vWP) * dFdy(s) + 1e-6), 0.0)).xyz;
+  bump -= (ex * d.x + es * d.y) / max(r, 0.2) * dish * 0.7;
+  col *= 1.0 - 0.45 * pip * smoothstep(0.9, 1.35, r);
+  float inlay = on * (1.0 - smoothstep(0.07, 0.07 + aa, abs(r - 1.78)));
+  gold = max(gold, inlay);
+  glow += vec3(1.0, 0.88, 0.66) * pip * 0.09;
   rough = mix(rough, 0.24, pip);
-  col = mix(col, vec3(0.72, 0.44, 0.15), gold); metal = gold; rough = mix(rough, 0.26 + 0.2 * scuff, gold);
+  col = mix(col, vec3(0.72, 0.44, 0.15), gold); metal = gold; glow += vec3(1.0, 0.52, 0.16) * gold * 0.13; rough = mix(rough, 0.26 + 0.2 * scuff, gold);
   col *= 1.0 - 0.9 * gap;
   diffuseColor.rgb = mix(diffuseColor.rgb, col, inner);
   nRough = mix(nRough, rough, inner); nMetal = mix(nMetal, metal, inner); nBump = mix(nBump, bump, inner);
-  // (the arrows of light the kit runs down the middle stay, fainter)
-  nEmis = mix(nEmis, nEmis * 0.45 + glow, inner);
+  // (the lights beside the kerb stay; the big arrows the kit runs down the middle don't)
+  nEmis = mix(nEmis, nEmis * smoothstep(1.5, 1.9, ax) + glow, inner);
   wetness = mix(wetness, 0.42 * (1.0 - scuff) * (1.0 - gold), inner);`;
 
 const base = TOYBOX('rug');
