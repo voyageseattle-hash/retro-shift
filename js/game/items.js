@@ -81,13 +81,13 @@ export class Items {
         const lat = f * m.halfW;
         const root = new THREE.Group();
         // half red, half blue: the seam in a crystal
-        const { red, blue } = nextgen() ? nextGate() : {
+        const { red, blue, core: heart } = nextgen() ? nextGate() : {
           red: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.95 })),
           blue: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e8cff, transparent: true, opacity: 0.95 })),
         };
         blue.scale.setScalar(0.72);
         blue.rotation.y = Math.PI / 4;
-        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xf4ecff }));
+        const core = heart || new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xf4ecff }));
         root.add(red, blue, core);
         m.point(i, lat, 1.6, root.position);
         // (on a curved course it stands in a holder that carries it into the drawn world; `at` is where it's picked up)
