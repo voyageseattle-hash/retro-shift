@@ -306,6 +306,7 @@ export class NextEnvironment {
     this.group.visible = true;
     this.sky.visible = this.floor.visible = false;
     this.world.layers.roofs(false);
+    this.mapping = true;
     this.mode = mode;
     this.update(0, t, camera);
     NEXT.uHaze.value = 0;
@@ -313,6 +314,7 @@ export class NextEnvironment {
   endMap(mode) {
     this.sky.visible = this.floor.visible = true;
     this.world.layers.roofs(true);
+    this.mapping = false;
     this.mode = mode;
     NEXT.uHaze.value = this.haze;
   }

@@ -299,7 +299,7 @@ export class Room {
     for (let q = 0; q < S.children.length; q++) {
       const o = S.children[q];
       if (o === this.env.group) o.visible = what === 'sky' || !!this.env.next; // (the lights are in it)
-      else if (o === this.frame) o.visible = what === 'frame';
+      else if (o === this.frame) o.visible = what === 'frame' && !this.env.mapping; // (not on NEXT GEN's mini map: its walls are solid)
       else o.visible = what === 'world' && this.vis[q] && (o === W || by(o.position));
     }
     if (what !== 'world') return;

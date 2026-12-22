@@ -67,7 +67,7 @@ export class NextLayers extends Layers {
     return g;
   }
   roofs(on) {
-    for (const o of this.meshes) if (o.userData.roof) o.visible = on;
+    this.world.group.traverse((o) => { if (o.userData.roof) o.visible = on; });
   }
   // The same, for what covers a road (a tunnel): left off the mini map's picture, or it would hide the road there.
   roof(mask, x, z) {

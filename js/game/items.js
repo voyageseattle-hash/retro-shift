@@ -392,6 +392,8 @@ export class Items {
       if (!T) continue;
       if (!r.beamLine) {
         r.beamLine = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xfff6a8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        // (NEXT GEN's light adds up without end: seen along its length an added wall of light would white out the frame)
+        if (nextgen()) Object.assign(r.beamLine.material, { blending: THREE.NormalBlending, opacity: 0.7 }).color.multiplyScalar(1.4);
         r.beamLine.frustumCulled = false;
         this.group.add(r.beamLine);
       }

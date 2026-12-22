@@ -305,7 +305,7 @@ export class Renderer {
       this.renderPass.scene = scene;
       this.renderPass.camera = views[0].camera;
       // Kept a little under each stage's nominal strength: neon reads better without the haze.
-      this.bloom.strength = this.next ? 0.27 * (bloomStrength / 0.85) : bloomStrength * 1.15;
+      this.bloom.strength = this.next ? 0.27 * (scene.userData.bloom ?? 1) * (bloomStrength / 0.85) : bloomStrength * 1.15;
       this.applyGrade();
       this.composer.render();
       return;

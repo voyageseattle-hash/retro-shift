@@ -80,7 +80,7 @@ export class Race {
     pickStyle(def, opts); // CLASSIC or NEXT GEN, settled before anything is built (js/next)
     this.world = new TrackWorld(def);
     this.env = this.world.layers.next ? new NextEnvironment(this.world) : new Environment(this.world);
-    if (this.env.next) this.scene.userData.next = true; // (renderer.js: film tone mapping, its own bloom and grade)
+    if (this.env.next) Object.assign(this.scene.userData, { next: true, bloom: this.world.dress.bloom }); // (renderer.js: film tone mapping, its own bloom and grade)
     this.scene.add(this.env.group, this.world.group);
     // the Möbius strip is drawn turned over (world/mobius.js): the scene is bent before each frame and put back after
     this.mob = this.world.mob || null;

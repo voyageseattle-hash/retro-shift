@@ -14,6 +14,7 @@
 //             that bends, folds or turns its scenery brings its own
 //   pipe      (world, L, path, warp) => draws a FULL PIPE its own way; gantry: the same for a sign's gantry (props.js nextGantry)
 //   edge      (path, i, side) => the colour of the light along the main road's barriers
+//   bloom     how much of the kit's glow round bright things it keeps (1 as it comes)
 //   haze      how thick the air is (0.0010 as it comes)
 //   space     1 for a course over the weather: thin air, stars, a ringed giant ahead (env.js)
 //   sky       GLSL run at the end of the dome's main(), and in the reflections: `d` the direction, `c` the colour to change,

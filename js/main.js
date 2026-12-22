@@ -140,7 +140,7 @@ class App {
     const env = world.layers.next ? new NextEnvironment(world) : new Environment(world);
     const scene = new THREE.Scene();
     if (env.next) {
-      scene.userData.next = true;
+      Object.assign(scene.userData, { next: true, bloom: world.dress.bloom });
       env.bake(this.renderer);
     }
     scene.add(env.group, world.group);

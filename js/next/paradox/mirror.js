@@ -331,6 +331,7 @@ function bigTop(world, L, main, art) {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(C.n, 3));
     g.setAttribute('aC', new THREE.Float32BufferAttribute(C.c, 3));
     const o = new THREE.Mesh(g, clothMaterial(L, mask));
+    o.userData.roof = true; // (off the mini map)
     o.frustumCulled = false;
     world.group.add(o);
   }
@@ -840,6 +841,7 @@ export default {
   skyline,
   columns: false,
   lamps: false,
+  bloom: 0.65,
   roadPars: SPOTS + MARBLE,
   roadUniforms: BALL,
   roadSpec: '0.3', // (polished stone: the lights' own glare off it held down, the mirror picture does the work)

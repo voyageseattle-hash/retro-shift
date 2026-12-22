@@ -1029,4 +1029,4 @@ function envUpdate(E, dt, t, camera) {
   }
 }
 
-export default { skyline: false, air: false, lamps: false, columns: false, road: ROAD, roadPars: ROAD_PARS, build, env, envUpdate, gantry };
+export default { skyline: false, air: false, bloom: 0.5, lamps: false, columns: false, road: ROAD, roadPars: ROAD_PARS, build, env, envUpdate, gantry };

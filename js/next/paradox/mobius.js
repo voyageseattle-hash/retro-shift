@@ -110,9 +110,9 @@ function decor(world) {
   const wing = (i) => mob.kind[i] === 0 && m.px[i] > 45;
   // satin's own batches, already where they're drawn
   const bins = new Map();
-  const bin = (mask, x, z) => {
-    const key = `${mask}|${Math.floor(x / 260)}|${Math.floor(z / 260)}`;
-    if (!bins.has(key)) bins.set(key, Object.assign(new Geo(), { mask }));
+  const bin = (mask, x, z, roof = false) => {
+    const key = `${roof}|${mask}|${Math.floor(x / 260)}|${Math.floor(z / 260)}`;
+    if (!bins.has(key)) bins.set(key, Object.assign(new Geo(), { mask, roof }));
     return bins.get(key);
   };
   const RL = LOOK.red.light, BL = LOOK.blue.light;
@@ -239,7 +239,7 @@ function decor(world) {
       const w = 0.4 + 15 * Math.max(0, 1 - (2 * u) ** 6);
       return { c, d: [dz * Math.cos(tw) * w, Math.sin(tw) * w, -dx * Math.cos(tw) * w] };
     };
-    ribbon(bin(red ? M.R : M.B, cx, cz), 90, st, { light: red ? RL : BL, thick: 0.4, glow: 1.8 });
+    ribbon(bin(red ? M.R : M.B, cx, cz, true), 90, st, { light: red ? RL : BL, thick: 0.4, glow: 1.8 });
   }
 
   // ---- the skyline: towers of both worlds, each with its twin hanging from its foot, so there's one for each side
@@ -285,7 +285,7 @@ function decor(world) {
   for (const G of bins.values()) {
     if (!G.n) continue;
     if (!mats.has(G.mask)) mats.set(G.mask, satinMaterial(L, G.mask));
-    put(G, G.mask, mats.get(G.mask));
+    put(G, G.mask, mats.get(G.mask)).userData.roof = G.roof; // (streamers stay off the mini map)
   }
   runners(world);
 }
