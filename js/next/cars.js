@@ -15,6 +15,10 @@ const BODY = `
   // lacquer over metal flake
   vec3 fl = texture2D(uNoise, L.xz * 3.1 + L.y).rgb;
   vec3 paintC = uSkin * (0.92 + 0.16 * fl.g);
+  // (each flake lies at its own angle, so the paint sparkles as the light moves over it)
+  vec4 fk = texture2D(uNoise, L.xz * 1.9 + L.y * 1.3);
+  float flake = smoothstep(0.80, 0.98, fk.g) * (1.0 - smoothstep(0.004, 0.02, fwidth(L.x) + fwidth(L.z)));
+  paintC *= 1.0 + 1.1 * flake;
   // the livery: a pair of stripes over the deck, a spear down the flank of the Blade
   float stripe = uRedPiece > 0.5
     ? smoothstep(0.02, 0.0, abs(abs(L.x) - 0.20 - 0.03 * L.z) - 0.045) * step(0.3, N0.y)
@@ -32,7 +36,12 @@ const BODY = `
   float carbon = max(low, rear);
   float weave = 0.5 + 0.5 * step(0.5, fract((floor(L.x * 26.0) + floor(L.z * 26.0) + floor(L.y * 26.0)) * 0.5));
   diffuseColor.rgb = mix(paintC, vec3(0.012 + 0.012 * weave), carbon);
-  nRough = mix(0.30, 0.42, carbon);
+  nBump += (viewMatrix * vec4(fk.b - 0.5, 0.0, fk.r - 0.5, 0.0)).xyz * 0.5 * flake * (1.0 - carbon);
+  nRough = mix(0.30 - 0.12 * flake, 0.42, carbon);
+  // worn to bright metal along the chines
+  float chine = ln(L.y - (uRedPiece > 0.5 ? 0.62 : 0.30), 0.010) * (1.0 - rear);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.60, 0.64), chine);
+  carbon *= 1.0 - chine;
   nMetal = mix(0.72 * (1.0 - stripe * 0.5), 0.2, carbon);
   float slat = 1.0 - smoothstep(0.55, 0.62, fract(L.y * 15.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05) * slat, rear);
