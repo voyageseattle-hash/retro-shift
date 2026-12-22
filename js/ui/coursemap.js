@@ -225,6 +225,7 @@ export function snapCourse(race, renderer, THREE, w, h, dpr = 1) {
   const sw = sh * (w / h);
   for (const mode of [BOTH, RED, BLUE]) {
     world.layers.update(0, mode, race.t || 0, true);
+    race.env.forMap?.(mode, race.cam.camera, race.t || 0);
     renderer.render(race.scene, [{ camera: cam, x: 0, y: 0, w: 1, h: 1 }], 0.9);
     const c = document.createElement('canvas');
     c.width = Math.round(w * dpr);
@@ -238,6 +239,7 @@ export function snapCourse(race, renderer, THREE, w, h, dpr = 1) {
   for (const ob of hidden) ob.visible = true;
   const pm = race.players?.[0]?.mode ?? BOTH;
   world.layers.update(0, pm, race.t || 0, true);
+  race.env.endMap?.(pm);
   return out;
 }
 

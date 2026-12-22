@@ -11,6 +11,8 @@
 
 import * as THREE from '../../vendor/three.js';
 import { BOTH, RED, BLUE, COLORS } from '../world/shift.js';
+import { nextgen } from '../next/style.js';
+import { nextPiece, nextWheel, deckExtras, contactShade } from '../next/cars.js';
 
 // What each form does. Read by Racer.update.
 export const FORMS = {
@@ -237,6 +239,9 @@ class Piece {
   }
 }
 
+// (NEXT GEN's pieces take the same calls and build smooth, painted bodies: js/next/cars.js)
+const makePiece = (...a) => new (nextgen() ? nextPiece(Piece) : Piece)(...a);
+
 // a ring of n points round (x, y) in the plane z
 function circle(x, y, z, r, n = 18) {
   const out = [];
@@ -273,7 +278,7 @@ function ring(z, wl, wu, yb, yt) {
 // riding its ridge, the wheel visible through the glass of the housing, shoulders flaring out over the deck
 // behind the housing into a wide tail with a lamp bar and twin exhausts, and a fin.
 function buildBlade(v, paint) {
-  const H = new Piece(COLORS.redHot, 0x560a1e, 0xa8203c);
+  const H = makePiece(COLORS.redHot, 0x560a1e, 0xa8203c);
   const r = v.r;
   const top = 2 * r + 0.1; // the housing clears the wheel
   const cy = r + 0.02;
@@ -318,7 +323,8 @@ function buildBlade(v, paint) {
   const fy = T[5] - 0.02;
   const fin = (pts) => {
     H.loop(H.R, pts);
-    for (let k = 1; k < pts.length - 1; k++) H.cquad(pts[0], pts[k], pts[k + 1], pts[k + 1]);
+    if (nextgen()) H.quad(...pts); // (a painted fin, not a pane)
+    else for (let k = 1; k < pts.length - 1; k++) H.cquad(pts[0], pts[k], pts[k + 1], pts[k + 1]);
   };
   const fb = T[6] - 0.08; // where the fin's trailing edge meets the tail
   if (v.fin === 'tall') fin([[0, fy, -0.9], [0, fy + 0.72, -1.75], [0, fy + 0.6, -2.0], [0, fb, -1.6]]);
@@ -330,6 +336,11 @@ function buildBlade(v, paint) {
   // the wheel spins on its own; drawn after the housing glass so it shows through it
   const wheel = new THREE.Group();
   wheel.position.set(0, cy, -0.25);
+  if (nextgen()) {
+    wheel.add(nextWheel(r, v.spokes, H.per));
+    g.add(wheel);
+    return { g, H, wheel, r, tyreMat: new THREE.MeshBasicMaterial() };
+  }
   const w = [];
   const N = 28;
   for (const x of [-0.14, 0.14]) {
@@ -616,7 +627,8 @@ function bladeKit(H, v, T, top) {
       // a broken-off fin, floating just above where it should be
       const q = [[0.05, top + 0.25, -0.5], [0.12, top + 0.75, -1.2], [0.08, top + 0.62, -1.5], [0.02, top + 0.2, -1.0]];
       H.loop(H.A, q);
-      H.cquad(...q);
+      if (nextgen()) H.quad(...q);
+      else H.cquad(...q);
       break;
     }
     case 'pencil': {
@@ -705,10 +717,11 @@ function buildDeck(v, paint) {
   const halves = [];
   const fans = [];
   for (const s of [-1, 1]) {
-    const H = new Piece(COLORS.blueHot, 0x07203f);
+    const H = makePiece(COLORS.blueHot, 0x07203f);
     const fan = deckSide(H, v, s);
     H.setPaint(paint);
     const g = H.build();
+    if (nextgen()) g.add(deckExtras(v, s, fan, H.per, DECK_Y, deckTop(v, deckBack(v)), deckBack(v), SLOT));
     if (fan) {
       // spinning blades just inside the mouth
       const blades = new THREE.Group();
@@ -720,7 +733,7 @@ function buildDeck(v, paint) {
       }
       const q = new THREE.BufferGeometry();
       q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      blades.add(new THREE.LineSegments(q, H.lineMat));
+      if (!nextgen()) blades.add(new THREE.LineSegments(q, H.lineMat));
       g.add(blades);
       fans.push(blades);
     }
@@ -728,7 +741,7 @@ function buildDeck(v, paint) {
   }
   // the cover that slides over the channel once the Blade has folded into it: a low spine down the middle,
   // following the deck's top
-  const C = new Piece(COLORS.blueHot, 0x07203f);
+  const C = makePiece(COLORS.blueHot, 0x07203f);
   const Z = [v.len * 0.5 - 0.3, 1.3, 0.6, -0.1, -0.8, -1.4, -v.len * 0.5 + 0.2];
   const rings = Z.map((z) => {
     const y1 = deckTop(v, z) - 0.03;
@@ -759,6 +772,7 @@ export function addForms(model, carId, paint, alpha = 1) {
   for (const H of [blade.H, deck.cover.H, ...deck.halves.map((h) => h.H)]) H.alpha = alpha;
   blade.tyreMat.opacity *= alpha;
   model.root.add(pair);
+  if (nextgen()) model.root.add(contactShade((SLOT + v.tail) * 2 + 1.6, v.len + 1.8));
   model.body.visible = false;
   model.pair = { group: pair, deck, blade, k: { red: 1, blue: 1 } };
 }

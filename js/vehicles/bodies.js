@@ -545,8 +545,8 @@ export class Trail {
         const q = this.pts[Math.min(k, this.pts.length - 1)];
         const u = k / (this.n - 1);
         const f = (1 - u) ** 1.4 * (q.on ? 0.85 : 0) * Math.min(1, power * 1.4);
-        const hot = Math.max(0, 1 - u * 4); // white-hot right behind the nozzle
-        const w = q.w * (1 - u * 0.6);
+        const hot = Math.max(0, 1 - u * 4) * (this.hot ?? 1); // white-hot right behind the nozzle
+        const w = q.w * (1 - u * 0.6) * (this.thin ?? 1);
         for (let s = 0; s < 2; s++) {
           const o = ((st * this.n + k) * 2 + s) * 3;
           const side = off + (s ? w : -w);

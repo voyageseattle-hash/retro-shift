@@ -33,6 +33,9 @@ import { PIPE } from '../world/warp.js';
 import { buildRoomFrame } from '../world/paradox.js';
 import { disposeTree } from '../core/renderer.js';
 import { PHOSPHOR } from '../world/phosphor.js';
+import { pickStyle } from '../next/style.js';
+import { NextEnvironment } from '../next/env.js';
+import { nextShield } from '../next/props.js';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -74,8 +77,10 @@ export class Race {
     this.opts = opts;
     this.laps = opts.laps ?? def.laps ?? 3;
     this.scene = new THREE.Scene();
+    pickStyle(def, opts); // CLASSIC or NEXT GEN, settled before anything is built (js/next)
     this.world = new TrackWorld(def);
-    this.env = new Environment(this.world);
+    this.env = this.world.layers.next ? new NextEnvironment(this.world) : new Environment(this.world);
+    if (this.env.next) this.scene.userData.next = true; // (renderer.js: film tone mapping, its own bloom and grade)
     this.scene.add(this.env.group, this.world.group);
     // the Möbius strip is drawn turned over (world/mobius.js): the scene is bent before each frame and put back after
     this.mob = this.world.mob || null;
@@ -376,7 +381,7 @@ export class Race {
     if (r.braceT > 0) r.braceT -= dt;
     // the shield: a violet lattice bubble, flickering out at the end
     if (r.braceT > 0 && !r.shield) {
-      r.shield = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(2.7, 1)), new THREE.LineBasicMaterial({ color: 0xd8c8ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      r.shield = this.env.next ? nextShield() : new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(2.7, 1)), new THREE.LineBasicMaterial({ color: 0xd8c8ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
       this.scene.add(r.shield);
     }
     if (r.shield) {
@@ -1111,6 +1116,7 @@ export class Race {
       this.speedLines.update(dt, this.cam.camera, k, _c.set(p.mode === RED ? 0xff4a6a : p.mode === BLUE ? 0x4ab0ff : 0xe8dcff));
     } else this.speedLines.mesh.visible = false;
     this.aberr = Math.max(0, (this.aberr || 0) - dt * 3);
+    this.app.renderer.rush = this.split ? 0 : clamp((Math.abs(p.speed) - 38) / 50, 0, 0.8) + (p.boostTime > 0 ? 0.35 : 0);
     this.app.renderer.setGrade('neon', this.aberr * 1.6 + (p.boostTime > 0 ? 0.3 : 0), this.storms.flash || 0);
     const A = this.app.audio;
     A.playerEngine(p.speed, p.phys.topSpeed, p.ctl.throttle, p.boostTime > 0, p.slip || 0, p.respawnT <= 0);
@@ -1249,8 +1255,12 @@ export class Race {
     PHOSPHOR.uDetail.value = renderer.quality === 'low' || renderer.quality === 'lite' ? 0 : 1;
     const size = gl.getDrawingBufferSize(_s);
     const p = this.player;
+    if (this.env.next) {
+      this.env.bake(renderer);
+      this.env.update(0, this.t, this.cam.camera, this.scene);
+    }
     // (no wet-road mirror on a road that's drawn turned over or folded)
-    this.reflection.render(gl, this.scene, this.cam.camera, p.gnd?.y ?? p.pos.y, on && !this.mob && !this.world.fold ? 0.2 : 0, size.x, size.y, this.t);
+    this.reflection.render(gl, this.scene, this.cam.camera, p.gnd?.y ?? p.pos.y, on && !this.mob && !this.world.fold ? (this.env.next ? 1 : 0.2) : 0, size.x, size.y, this.t);
     this.mob?.apply(this.scene);
     // the mirrors (world/mirrors.js): one view here; split-screen draws them per view (views())
     if (!this.split) this.world.mirrors?.render(gl, this.scene, this.cam.camera, p.mode, { quality: renderer.quality, t: this.t });
@@ -1770,6 +1780,7 @@ export class Race {
   dispose() {
     disposeTree(this.scene);
     this.reflection.dispose();
+    this.env.dispose?.();
     this.world.mirrors?.dispose();
   }
 }

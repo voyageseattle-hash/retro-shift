@@ -25,6 +25,11 @@ import { layPinball, buildPinball } from './pinball.js';
 import { FORMS } from '../vehicles/forms.js';
 import { Mobius } from './mobius.js';
 import { buildPhosphor } from './phosphor.js';
+import { nextgen } from '../next/style.js';
+import { NextLayers } from '../next/layers.js';
+import { buildNextRoads } from '../next/road.js';
+import { nextObstacle, nextShard } from '../next/props.js';
+import { buildSkyline } from '../next/env.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -428,7 +433,7 @@ export class TrackWorld {
     this.theme = def.theme || {};
     this.halfWidth = def.halfWidth ?? 10;
     this.group = new THREE.Group();
-    this.layers = new Layers();
+    this.layers = nextgen() && !opts.preview ? new NextLayers(this) : new Layers(); // (js/next: the NEXT GEN style's solid geometry)
     this.rng = mulberry32(def.seed || 7);
     this.paths = [];
     this.animated = [];
@@ -477,8 +482,11 @@ export class TrackWorld {
     if (this.mob) for (const S of this.layers.signs) if (S.at) S.at = this.mob.map(S.at, new THREE.Vector3());
     buildShapeCues(this); // accessibility: a shape per world (shapes.js), shown from settings
     buildMirrors(this); // glass that shows the course back (mirrors.js)
-    buildGrain(this); // Static Cup road finish
-    buildPhosphor(this); // Signal Cup road finish
+    if (this.layers.next) buildSkyline(this);
+    else {
+      buildGrain(this); // Static Cup road finish
+      buildPhosphor(this); // Signal Cup road finish
+    }
     buildPinball(this); // FLIPPER ALLEY's table (pinball.js)
     this.group.add(this.layers.build());
     this.fold?.uncull(this.group);
@@ -697,6 +705,7 @@ export class TrackWorld {
   }
 
   buildRoads() {
+    if (this.layers.next) return buildNextRoads(this);
     if (this.def.noRoads) return; // (a course that draws its own road: QUARTER TURN's is printed on its cube)
     const L = this.layers;
     const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -948,6 +957,26 @@ export class TrackWorld {
     const mats = this.layers.materials(mask);
     const root = new THREE.Group();
     if (o.door) return this.addDoor(o, path, i, w, len, mask, mats, root);
+    if (this.layers.next) nextObstacle(this.layers, { type, w, h, len, mask }, root);
+    else this.wireObstacle(type, w, h, len, mats, root);
+    const p = path.point(i, lat, h / 2);
+    root.position.copy(p);
+    root.rotation.y = Math.atan2(path.thx[i], path.thz[i]);
+    spot(this, path, i).add(root);
+    const ob = { path, i, f: path.frac(i), lat, w, len, h, mask, type, root, sweep: o.sweep || 0, phase: o.phase || 0, baseLat: lat };
+    this.obstacles.push(ob);
+    if (ob.sweep || root.userData.spin) this.animated.push((t) => {
+      if (root.userData.spin) root.userData.spin.rotation.y = t * 1.5 + ob.i;
+      if (ob.sweep) {
+        ob.lat = ob.baseLat + Math.sin(t * 1.3 + ob.phase) * ob.sweep * hw;
+        path.point(ob.i, ob.lat, ob.h / 2, root.position);
+      }
+    });
+    return ob;
+  }
+
+  // CLASSIC's block or wall: a dark box, its edges and a pattern in lines.
+  wireObstacle(type, w, h, len, mats, root) {
     const geo = new THREE.BoxGeometry(w * 2, h, len * 2);
     const fill = new THREE.Mesh(geo, mats.fill);
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mats.wire);
@@ -968,20 +997,6 @@ export class TrackWorld {
       root.add(inner);
       root.userData.spin = inner;
     }
-    const p = path.point(i, lat, h / 2);
-    root.position.copy(p);
-    root.rotation.y = Math.atan2(path.thx[i], path.thz[i]);
-    spot(this, path, i).add(root);
-    const ob = { path, i, f: path.frac(i), lat, w, len, h, mask, type, root, sweep: o.sweep || 0, phase: o.phase || 0, baseLat: lat };
-    this.obstacles.push(ob);
-    if (ob.sweep || root.userData.spin) this.animated.push((t) => {
-      if (root.userData.spin) root.userData.spin.rotation.y = t * 1.5 + ob.i;
-      if (ob.sweep) {
-        ob.lat = ob.baseLat + Math.sin(t * 1.3 + ob.phase) * ob.sweep * hw;
-        path.point(ob.i, ob.lat, ob.h / 2, root.position);
-      }
-    });
-    return ob;
   }
 
   addPad(b) {
@@ -1072,9 +1087,12 @@ export class TrackWorld {
     const mats = this.layers.materials(mask);
     const g = new THREE.OctahedronGeometry(0.9);
     const root = new THREE.Group();
-    root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), mats.wire));
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), mats.solid);
-    root.add(core);
+    if (this.layers.next) nextShard(this.layers, mask, root);
+    else {
+      root.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), mats.wire));
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), mats.solid);
+      root.add(core);
+    }
     if (path.frames) {
       // (a curved course: it bobs and spins in the flat world, carried into the drawn one by its holder)
       path.point(i, lat, 1.4, root.position);

@@ -3,8 +3,11 @@
 // batched LineSegments draws every piece in the race.
 
 import * as THREE from '../../vendor/three.js';
+import { nextgen } from '../next/style.js';
+import { scrapMesh, drawScrap } from '../next/props.js';
 
 const CAP = 5000; // pieces alive at once
+const SCRAP = 900; // and how many of them NEXT GEN draws as solid pieces
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Color();
@@ -23,6 +26,13 @@ export class Debris {
     this.mesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+    // NEXT GEN: the pieces are torn metal, one instanced slab each
+    if (nextgen()) {
+      this.lines = this.mesh;
+      this.mesh = new THREE.Group();
+      this.scrap = scrapMesh(SCRAP);
+      this.mesh.add(this.scrap);
+    }
   }
 
   // One piece: a segment from a to b (world space) thrown with velocity v, landing on floorY.
@@ -55,13 +65,19 @@ export class Debris {
       const lines = o.isLineSegments;
       const hull = o.isMesh && o.userData.hull;
       if (!lines && !hull) return;
+      let part = share;
+      if (this.scrap && o.userData.scrap) {
+        // (a smooth body has thousands of edges: a hundred or so pieces of it are plenty)
+        part *= Math.min(1, 420 / P.count);
+        _c.setRGB(...o.userData.scrap);
+      }
       const mc = o.material?.color;
-      _c.copy(mc || _c.set(0xffffff));
-      if (hull) _c.lerp(new THREE.Color(0xffffff), 0.35);
+      if (!(this.scrap && o.userData.scrap)) _c.copy(mc || _c.set(0xffffff));
+      if (hull && !(this.scrap && o.userData.scrap)) _c.lerp(new THREE.Color(0xffffff), 0.35);
       const colour = _c.clone();
       _m.copy(o.matrixWorld);
       const edge = (i, j) => {
-        if (Math.random() > share) return;
+        if (Math.random() > part) return;
         _a.fromBufferAttribute(P, i).applyMatrix4(_m);
         _b.fromBufferAttribute(P, j).applyMatrix4(_m);
         const mx = (_a.x + _b.x) / 2 - centre.x;
@@ -141,6 +157,7 @@ export class Debris {
       col[o + 2] = col[o + 5] = q.b * fade;
     }
     P.length = n;
+    if (this.scrap) drawScrap(this.scrap, P);
     this.geo.setDrawRange(0, n * 2);
     this.geo.getAttribute('position').needsUpdate = true;
     this.geo.getAttribute('color').needsUpdate = true;

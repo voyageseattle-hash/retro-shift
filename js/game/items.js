@@ -16,6 +16,8 @@ import { spot } from '../world/curved.js';
 import * as THREE from '../../vendor/three.js';
 import { BOTH, RED, BLUE, M, solidIn } from '../world/shift.js';
 import { FORMS } from '../vehicles/forms.js';
+import { nextgen } from '../next/style.js';
+import { nextGate } from '../next/props.js';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -79,8 +81,10 @@ export class Items {
         const lat = f * m.halfW;
         const root = new THREE.Group();
         // half red, half blue: the seam in a crystal
-        const red = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.95 }));
-        const blue = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e8cff, transparent: true, opacity: 0.95 }));
+        const { red, blue } = nextgen() ? nextGate() : {
+          red: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.95 })),
+          blue: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e8cff, transparent: true, opacity: 0.95 })),
+        };
         blue.scale.setScalar(0.72);
         blue.rotation.y = Math.PI / 4;
         const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xf4ecff }));

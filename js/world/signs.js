@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three.js';
 import { M, RED, BLUE, solidIn, colorForMask, COLORS } from './shift.js';
 import { signFormRoutes } from './formroutes.js';
 import { spot } from './curved.js';
+import { nextGantry } from '../next/props.js';
 
 const hexCss = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -95,6 +96,10 @@ export function addSign(world, path, i, side, title, sub, mask, arrow = 0) {
   // the gantry: a post at each edge of the road and a beam across under the board
   const L = world.layers;
   const top = lift + H * 0.15;
+  if (L.next) {
+    board.translateZ(0.24);
+    return nextGantry(world, path, i, side, { W, H, lift, mid, mask: red ? M.R : blue ? M.B : M.ALL, color, yaw: board.rotation.y });
+  }
   if (path.frames) {
     // (a curved course: the gantry stands on the road's own up)
     const P = (s, y) => path.wpoint(i, s * (path.halfW + 0.5), y, new THREE.Vector3());
