@@ -6,6 +6,7 @@ import { M, BOTH, RED } from '../../world/shift.js';
 import { TABLE, SC, V3, tableY } from '../../world/pinball.js';
 import { patchNext } from '../shade.js';
 import { norm, cross, sub } from '../geo.js';
+import { bulk } from '../parts.js';
 import { toys, ToyGeo, paintOf, T, PAINT } from './kit.js';
 import { AMBER, plate, starOut } from './pinball-table.js';
 
@@ -258,6 +259,7 @@ export function nextPinballParts(world) {
       const W = mask === M.ALL ? { paint: PAINT.yellow, hot: AMBER, light: AMBER } : paintOf(mask);
       const mesh = new THREE.Group(), cap = new THREE.Group();
       mesh.position.copy(pos);
+      bulk(L, M.ALL, pos.x, pos.y + 1.6, pos.z, r * 2, 6, r * 2, 0); // (the camera keeps out of it)
       mesh.add(Q.mesh(M.ALL, (H) => {
         H.mat(...CHROME);
         H.lathe([0, 0, 0], [[r * 1.25, 0.05], [r * 1.22, 0.3], [r * 0.95, 0.42]], { n: 32 });
@@ -277,6 +279,8 @@ export function nextPinballParts(world) {
       }));
       cap.position.y = 3.5;
       mesh.add(cap);
+      // (a chase camera passing through a bumper would see nothing else: CLASSIC's is a wireframe, this one steps aside)
+      mesh.traverse((o) => { if (o.isMesh) o.onBeforeRender = (_r, _s, c) => o.geometry.setDrawRange(0, Math.hypot(c.matrixWorld.elements[12] - pos.x, c.matrixWorld.elements[14] - pos.z) < r + 3.2 ? 0 : Infinity); });
       G.add(mesh);
       const base = mask === M.ALL ? new THREE.Color(...AMBER) : new THREE.Color(L.materials(mask).base);
       return { i, pos, r, mask, mesh, cap, capY: 3.5, color: mask === M.ALL ? L.materials(mask).base : base.getHex() };
