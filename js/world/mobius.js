@@ -145,6 +145,21 @@ export class Mobius {
     }
   }
 
+  // The same for vertices with a normal after each position (NEXT GEN's solids, next/geo.js): n of them, `stride` apart.
+  mapGeo(a, n, stride) {
+    for (let k = 0, o = 0; k < n; k++, o += stride) {
+      this.mapXYZ(a[o], a[o + 1], a[o + 2], _v);
+      a[o] = _v.x;
+      a[o + 1] = _v.y;
+      a[o + 2] = _v.z;
+      if (!this.rho) continue;
+      _v.set(a[o + 3], a[o + 4], a[o + 5]).applyQuaternion(this.turn());
+      a[o + 3] = _v.x;
+      a[o + 4] = _v.y;
+      a[o + 5] = _v.z;
+    }
+  }
+
   // The camera: where it stands and what it looks at are mapped, and its up turns with the road under it.
   camera(cam, look, up) {
     this.map(look, _look);

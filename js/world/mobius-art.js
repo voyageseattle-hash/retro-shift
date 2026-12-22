@@ -43,6 +43,7 @@ function band(L, c, R, w, e1, e2, seg = 72) {
 }
 
 export function mobiusDecor(world) {
+  if (world.layers.next) return world.dress.decor(world); // (NEXT GEN's solid ribbons: next/paradox/mobius.js)
   const L = world.layers;
   const m = world.main;
   const mob = world.mob;

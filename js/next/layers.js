@@ -8,7 +8,7 @@ import { Layers } from '../world/layers.js';
 import { colorForMask, solidIn, RED, BLUE, BOTH, M } from '../world/shift.js';
 import { damp } from '../core/util.js';
 import { WAVE } from '../world/fx.js';
-import { Geo, LOOK, redTower, blueTower, chamfered, arr } from './geo.js';
+import { Geo, STRIDE, LOOK, redTower, blueTower, chamfered, arr } from './geo.js';
 import { NEXT, KIND, LENS_TINT, uberMaterial, noiseTexture } from './shade.js';
 import { buildAds } from './ads.js';
 
@@ -154,7 +154,7 @@ export class NextLayers extends Layers {
     const skin = { red: [0.50, 0.018, 0.022], blue: [0.012, 0.085, 0.50], both: [0.24, 0.03, 0.5], all: [0.3, 0.3, 0.34] }[worldOf(mask)];
     this.arc(G, c, u, v, r + t, t, width * 0.62, Math.max(seg, 48), arc, a0, [skin, 0.22, 0.45, 0, KIND.PANEL, r % 1], [L.light, 0.4, 0, 3.4]);
     // legs down to the ground
-    if (Math.abs(arc - Math.PI) < 0.01 && a0 === 0 && this.world) {
+    if (Math.abs(arc - Math.PI) < 0.01 && a0 === 0 && this.world && !this.world.mob) {
       const y1 = this.world.floorY;
       const w = new THREE.Vector3().crossVectors(u, v).normalize();
       const yaw = Math.atan2(w.x, w.z);
@@ -214,6 +214,7 @@ export class NextLayers extends Layers {
     buildAds(this);
     for (const G of this.geos.values()) {
       if (!G.n) continue;
+      this.world.mob?.mapGeo(G.a, G.n, STRIDE); // (the Möbius strip is drawn turned over)
       const o = new THREE.Mesh(G.buffer(), this.mat(G.mask));
       o.userData.mask = G.mask;
       o.castShadow = o.receiveShadow = true;
