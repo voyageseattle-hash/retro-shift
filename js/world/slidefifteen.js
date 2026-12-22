@@ -436,6 +436,7 @@ export class SlideFifteen extends Platforms {
 
   // ------------------------------------------------------------------ the look
   build() {
+    if (this.world.dress.board) return this.world.dress.board(this); // (NEXT GEN draws it solid: next/toybox/tiles-board.js)
     const w = this.world;
     const L = w.layers;
     const main = w.main;
