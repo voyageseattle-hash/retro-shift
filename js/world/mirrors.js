@@ -98,6 +98,7 @@ export function layMirrors(world) {
 
 // A rail along the road's edge from sample i to j, as buildRoads draws it (the lip rising into a bumper).
 function drawRail(L, path, i, j, side, mask, col) {
+  if (L.next) return L.world.dress.house.rail(L, path, i, j, side, mask);
   const hw = path.halfW;
   let p0 = path.point(i, side * (hw - 0.5), 0.045, new THREE.Vector3());
   let p1 = path.point(j, side * (hw - 0.5), 0.045, new THREE.Vector3());
@@ -166,7 +167,7 @@ const PANE_FRAG = `
 
 // A pane in the plane through O (direction a along it, normal n toward the viewer): `strip` is [{ s, y }] along its
 // foot, h its height. Returns the mesh, drawn in world coordinates.
-function makePane(plane, O, a, strip, h, mask, warp) {
+function makePane(plane, O, a, strip, h, mask, warp, L) {
   const pos = [];
   const pl = [];
   const s0 = strip[0].s;
@@ -191,26 +192,24 @@ function makePane(plane, O, a, strip, h, mask, warp) {
   g.setAttribute('pl', new THREE.Float32BufferAttribute(pl, 2));
   g.computeBoundingBox();
   g.computeBoundingSphere();
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: PANE_VERT,
-    fragmentShader: PANE_FRAG,
-    uniforms: {
-      uTex: plane.uTex,
-      uTexM: plane.uTexM,
-      uLive: plane.uLive,
-      uOn: { value: 1 },
-      uTime: TIME,
-      uPass: PASS,
-      uWarp: { value: warp || 0 },
-      uLen: { value: len },
-      uH: { value: h },
-      uTint: { value: new THREE.Color(colorForMask(mask)) },
-      uHit: { value: new THREE.Vector2(-99, -99) },
-      uCrack: { value: 0 },
-    },
-    transparent: true,
-    fog: false,
-  });
+  const uniforms = {
+    uTex: plane.uTex,
+    uTexM: plane.uTexM,
+    uLive: plane.uLive,
+    uOn: { value: 1 },
+    uTime: TIME,
+    uPass: PASS,
+    uWarp: { value: warp || 0 },
+    uLen: { value: len },
+    uH: { value: h },
+    uTint: { value: new THREE.Color(colorForMask(mask)) },
+    uHit: { value: new THREE.Vector2(-99, -99) },
+    uCrack: { value: 0 },
+  };
+  // (NEXT GEN: js/next/paradox/mirror.js has its own glass, solid and lit)
+  const mat = L.next
+    ? L.world.dress.house.pane(L, plane, mask, { ...uniforms, uBroke: { value: 0 } })
+    : new THREE.ShaderMaterial({ vertexShader: PANE_VERT, fragmentShader: PANE_FRAG, uniforms, transparent: true, fog: false });
   const mesh = new THREE.Mesh(g, mat);
   mesh.renderOrder = -1;
   return { mesh, mat, mask, level: 1, box: g.boundingBox.clone(), O: O.clone().addScaledVector(a, s0), a: a.clone(), len, h, y0: strip[0].y, plane };
@@ -221,6 +220,23 @@ const TIME = { value: 0 };
 // for the main camera, not for this one's twin)
 const PASS = { value: 0 };
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+
+// CLASSIC's frame round a length of glass.
+function frameLines(L, world, m, strip, at, h, mask, col) {
+  for (let k = 0; k < strip.length - 1; k++) L.quad(mask, at(strip[k], h), at(strip[k + 1], h), at(strip[k + 1], h + 0.4), at(strip[k], h + 0.4), col, 0.9);
+  for (const q of [strip[0], strip[strip.length - 1]]) {
+    const w = { ...q, s: q.s + (q === strip[0] ? 0.35 : -0.35) };
+    L.quad(mask, at(q, 0), at(w, 0), at(w, h + 0.4), at(q, h + 0.4), col, 0.9);
+  }
+  let seam = 12;
+  for (const q of strip) {
+    if (q.s < seam || q.s > m.len - 6) continue;
+    seam += 12;
+    L.line(mask, at(q, 0.1), at(q, h), dim(col, 0.3));
+  }
+  // (a panel that stands back from the road has feet down to the floor it stands over)
+  if (m.back) for (const q of [strip[0], strip[strip.length - 1]]) L.line(mask, at(q, 0), at(q, world.floorY - q.y), dim(col, 0.5));
+}
 
 // ------------------------------------------------------------------ after the rest of the course is built
 export function buildMirrors(world) {
@@ -251,24 +267,13 @@ export function buildMirrors(world) {
     const mask = m.mask;
     const col = colorForMask(mask);
     const plane = planeFor(O, n);
-    const pane = makePane(plane, O, a, strip, h, mask, (m.warp || 0) * (m.bow || 1));
+    const pane = makePane(plane, O, a, strip, h, mask, (m.warp || 0) * (m.bow || 1), L);
     pane.side = S;
     plane.panes.push(pane);
     const at = (q, up) => new THREE.Vector3(O.x + a.x * q.s - n.x * 0.02, q.y - 0.12 + up, O.z + a.z * q.s - n.z * 0.02);
     // the frame: a beam along the top, a post at each end, and the seams between the sheets of glass
-    for (let k = 0; k < strip.length - 1; k++) L.quad(mask, at(strip[k], h), at(strip[k + 1], h), at(strip[k + 1], h + 0.4), at(strip[k], h + 0.4), col, 0.9);
-    for (const q of [strip[0], strip[strip.length - 1]]) {
-      const w = { ...q, s: q.s + (q === strip[0] ? 0.35 : -0.35) };
-      L.quad(mask, at(q, 0), at(w, 0), at(w, h + 0.4), at(q, h + 0.4), col, 0.9);
-    }
-    let seam = 12;
-    for (const q of strip) {
-      if (q.s < seam || q.s > m.len - 6) continue;
-      seam += 12;
-      L.line(mask, at(q, 0.1), at(q, h), dim(col, 0.3));
-    }
-    // (a panel that stands back from the road has feet down to the floor it stands over)
-    if (m.back) for (const q of [strip[0], strip[strip.length - 1]]) L.line(mask, at(q, 0), at(q, world.floorY - q.y), dim(col, 0.5));
+    if (L.next) world.dress.house.frame(world, L, { mask, strip, a, n, at, h, back: m.back, len: m.len });
+    else frameLines(L, world, m, strip, at, h, mask, col);
     // a looking-glass mirror: a keystone in the hidden road's colour over the place it goes through, there in BOTH
     const route = m.route && world.paths.find((p) => p.def?.label === m.route);
     if (route) {
@@ -279,9 +284,10 @@ export function buildMirrors(world) {
       const q = strip.reduce((p, c) => (Math.abs(c.s - s) < Math.abs(p.s - s) ? c : p));
       const rc = colorForMask(route.def.mask);
       const c = at(q, h + 1.5);
+      if (L.next) world.dress.house.keystone(L, c, a, n, route.def.mask);
       const e = (ds, dy) => new THREE.Vector3(c.x + a.x * ds, c.y + dy, c.z + a.z * ds);
-      L.quad(M.X, e(-0.9, 0), e(0, 1.1), e(0.9, 0), e(0, -1.1), rc, 1.3);
-      L.line(M.X, e(0, -1.1), at(q, h + 0.4), rc);
+      if (!L.next) L.quad(M.X, e(-0.9, 0), e(0, 1.1), e(0.9, 0), e(0, -1.1), rc, 1.3);
+      if (!L.next) L.line(M.X, e(0, -1.1), at(q, h + 0.4), rc);
     }
     // with the mirror gone (the other lens) the edge it stood on has a rail of that lens's own, except across the
     // mouth of a road that goes through
@@ -311,11 +317,17 @@ export function buildMirrors(world) {
     const n = t.clone().negate();
     const O = c.clone().addScaledVector(t, -ob.len - 0.05).addScaledVector(r, -ob.w);
     const plane = planeFor(O, n);
-    const pane = makePane(plane, O, r, [{ s: 0, y: c.y + 0.12 }, { s: ob.w * 2, y: c.y + 0.12 }], h, ob.mask, 0);
+    const pane = makePane(plane, O, r, [{ s: 0, y: c.y + 0.12 }, { s: ob.w * 2, y: c.y + 0.12 }], h, ob.mask, 0, L);
     pane.ob = ob;
     plane.panes.push(pane);
     const yaw = Math.atan2(t.x, t.z);
     const col = colorForMask(ob.mask);
+    if (L.next) {
+      L.solids.push({ mask: ob.mask, cx: c.x, cy: c.y + h / 2, cz: c.z, hw: ob.w, hh: h / 2, hd: ob.len, cs: Math.cos(yaw), sn: Math.sin(yaw) });
+      const F = (s, y) => O.clone().addScaledVector(r, s).addScaledVector(t, -0.07).setY(O.y + y);
+      pane.door = world.dress.house.door(L, ob.mask, c, t, r, F, ob.w * 2, h, ob.len);
+      continue;
+    }
     L.box(ob.mask, c.x, c.y + h / 2, c.z, ob.w * 2, h, ob.len * 2, yaw, col, true);
     for (const s of [-1, 1]) {
       const p = c.clone().addScaledVector(r, s * ob.w).addScaledVector(t, -ob.len - 0.08);
@@ -426,12 +438,22 @@ export class MirrorSet {
         q.level = o.instant ? want : damp(q.level, want, 14, dt);
         if (q.level < 0.02) q.level = 0;
         q.mesh.visible = q.level > 0;
+        if (this.world.layers.next) {
+          // (NEXT GEN's glass goes with the shift wave, not all at once)
+          const p1 = this.world.layers.per(q.mask);
+          q.mesh.visible = p1.uLv.value * (p1.uFrom.value + p1.uTo.value) > 0;
+          q.mat.uniforms.uBroke.value = q.ob?.broken ? 1 : 0;
+          if (q.door) q.door.visible = !q.ob.broken;
+        }
         q.mat.uniforms.uOn.value = q.level;
         const U = q.mat.uniforms.uCrack;
         if (U.value > 0) U.value = Math.max(0, U.value - dt * 0.45);
       }
     }
+    this.quality = o.quality;
     const budget = BUDGET[o.quality] || BUDGET.high;
+    // (NEXT GEN's glass is polished: a sharper picture in it)
+    const scale = budget.scale + (this.world.layers.next ? 0.15 : 0);
     camera.updateMatrixWorld();
     _cp.setFromMatrixPosition(camera.matrixWorld);
     _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -446,8 +468,8 @@ export class MirrorSet {
     seen.sort((x, y) => x[0] - y[0]);
     for (const [, p] of seen.slice(0, budget.n)) p.want = 1;
     gl.getDrawingBufferSize(_size);
-    const w = Math.max(2, Math.floor(_size.x * budget.scale * (o.split ? 0.5 : 1)));
-    const h = Math.max(2, Math.floor(_size.y * budget.scale * (o.split ? 0.5 : 1)));
+    const w = Math.max(2, Math.floor(_size.x * scale * (o.split ? 0.5 : 1)));
+    const h = Math.max(2, Math.floor(_size.y * scale * (o.split ? 0.5 : 1)));
     for (const p of this.planes) {
       if (p.want) this.pass(gl, scene, camera, p, w, h);
       // (a mirror that's no longer drawn goes dark at once: its picture is from where the camera was)
@@ -460,7 +482,7 @@ export class MirrorSet {
   // One mirror's picture: the scene from the camera's twin behind the glass, with nothing behind the glass drawn.
   pass(gl, scene, camera, p, w, h) {
     if (!p.rt) {
-      p.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+      p.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.world.layers.next && this.quality !== 'low' && this.quality !== 'lite' ? 4 : 0 });
       p.uTex.value = p.rt.texture;
     } else if (p.rt.width !== w || p.rt.height !== h) p.rt.setSize(w, h);
     const C = p.cam;
@@ -525,6 +547,7 @@ export function mirrorDecor(world, L, main, rng) {
   for (const [J, o] of [[main.jL, open[0]], [main.jR, open[1]]]) for (const i in J || {}) for (let k = -4; k <= 4; k++) o[main.wrap(+i + k)] = 1;
   const others = world.paths.filter((p) => p !== main);
   const nearOther = (p) => others.some((b) => { for (let j = 0; j < b.N; j += 2) if ((b.px[j] - p.x) ** 2 + (b.pz[j] - p.z) ** 2 < (b.halfW + 3) ** 2 && Math.abs(b.py[j] - p.y) < 12) return true; return false; });
+  const X = L.next ? world.dress.house : null; // (NEXT GEN: solid pieces in place of the lines)
   const PANEL = 6; // samples
   const WALL_H = 8.5;
   for (let i = 0, k = 0; i + PANEL <= main.N; i += PANEL, k++) {
@@ -539,6 +562,10 @@ export function mirrorDecor(world, L, main, rng) {
       // (a sheet's width short of the next, so the panels read as panels)
       b.lerp(a, 0.05);
       const mask = (k + (side > 0 ? 1 : 0)) % 2 ? M.R : M.B;
+      if (X) {
+        X.wall(L, mask, a, b, WALL_H, new THREE.Vector3(main.rightX(i), 0, main.rightZ(i)).multiplyScalar(-side));
+        continue;
+      }
       const A = a.clone().setY(a.y + WALL_H);
       const B = b.clone().setY(b.y + WALL_H);
       L.fillQuad(mask, a, b, B, A);
@@ -566,12 +593,16 @@ export function mirrorDecor(world, L, main, rng) {
   }
   // doorways: a proscenium over the road every so often, red and blue by turns: square posts and a beam, an arch
   // inside them strung with marquee bulbs, and a diamond for a keystone
-  const art = (world.mirrorArt = new HouseArt(world));
+  const art = (world.mirrorArt = X ? X.art(world) : new HouseArt(world));
   for (let i = 30, k = 0; i < main.N; i += 64, k++) {
     const mask = k % 2 ? M.R : M.B;
     const a = main.point(i, -(hw + 1.6), 0, new THREE.Vector3());
     const b = main.point(i, hw + 1.6, 0, new THREE.Vector3());
     const top = Math.max(a.y, b.y) + 11.5;
+    if (X) {
+      X.doorway(world, L, mask, a, b, top, new THREE.Vector3(main.thx[i], 0, main.thz[i]), art);
+      continue;
+    }
     const A = a.clone().setY(top);
     const B = b.clone().setY(top);
     const up = (p, d) => p.clone().setY(p.y + d);
@@ -610,8 +641,9 @@ export function mirrorDecor(world, L, main, rng) {
   // marquee bulbs along the top of every mirror, in the mirror's colour: they go out with the glass
   for (const S of world.mirrorLay?.sides || []) {
     const { m, O, a, n, strip } = S;
-    const h = (m.h ?? 9) + 0.85;
-    const at = (q) => new THREE.Vector3(O.x + a.x * q.s + n.x * 0.15, q.y - 0.12 + h, O.z + a.z * q.s + n.z * 0.15);
+    const h = (m.h ?? 9) + (X ? 0.72 : 0.85);
+    const out = X ? 0.24 : 0.15;
+    const at = (q) => new THREE.Vector3(O.x + a.x * q.s + n.x * out, q.y - 0.12 + h, O.z + a.z * q.s + n.z * out);
     let from = strip[0];
     for (const q of strip) {
       if (q.s - from.s < 8 && q !== strip[strip.length - 1]) continue;
@@ -620,7 +652,7 @@ export function mirrorDecor(world, L, main, rng) {
     }
   }
   // the big top overhead, and the mirror ball hung from its peak
-  art.ballAt = bigTop(world, L, main);
+  art.ballAt = X ? X.bigTop(world, L, main, art) : bigTop(world, L, main);
   // broken glass hanging under the canopy: tilted frames, each with a faint sheet in it
   const ctr = new THREE.Vector3();
   for (let i = 0; i < main.N; i++) ctr.add(_v.set(main.px[i], 0, main.pz[i]));
@@ -642,6 +674,10 @@ export function mirrorDecor(world, L, main, rng) {
     const cut = 0.25 + rng() * 0.5;
     const P = [[-1, -1], [1, -1], [1, 1 - cut * 2], [1 - cut * 1.2, 1], [-1, 1]].map(([x, y]) => c.clone().addScaledVector(u, (x * w) / 2).addScaledVector(v, (y * h) / 2));
     const mask = k % 2 ? M.R : M.B;
+    if (X) {
+      X.shard(L, mask, P, u, v);
+      continue;
+    }
     for (let q = 0; q < P.length; q++) L.line(mask, P[q], P[(q + 1) % P.length]);
     L.quad(mask, P[0], P[1], P[2], P[4], null, 0.07);
     L.quad(mask, P[2], P[3], P[4], P[4], null, 0.07);
