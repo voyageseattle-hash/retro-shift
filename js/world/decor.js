@@ -14,12 +14,18 @@ import { dominoDecor } from './dominoes.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
+const SILENT = new Proxy({}, { get: () => () => {} });
+
 export function buildDecor(world) {
   const kind = world.def.decor || 'core';
   if (kind === 'mobius') return mobiusDecor(world);
   // (a course can bring its own scenery: decor as a function)
   const fn = typeof kind === 'function' ? kind : world.def.decorFn || DECOR[kind] || DECOR.core;
-  fn(world, world.layers, world.main, world.rng);
+  // (NEXT GEN courses can stand up their own scenery: next/courses.js. This one still runs, drawing nothing, so the dice
+  // that race code rolls later are where they would have been.)
+  const own = world.dress?.decor;
+  fn(world, own ? SILENT : world.layers, world.main, world.rng);
+  own?.(world, world.layers);
 }
 
 // Positions beside the main road: every `step` samples, at distance `d` to one side.
