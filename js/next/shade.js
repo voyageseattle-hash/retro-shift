@@ -194,6 +194,7 @@ export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', 
           float f = 1.0 - exp(-dist * uHaze * (0.35 + 1.1 * low));
           outgoingLight = mix(outgoingLight, haze(vd / dist), clamp(f, 0.0, 0.97));
         }
+        if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0); // (one bad pixel would black out the frame through the bloom)
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `next|${key}|${neutral ? 'n' : ''}`;
