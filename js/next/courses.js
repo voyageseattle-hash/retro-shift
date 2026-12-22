@@ -30,10 +30,18 @@ import dream from './paradox/dream.js';
 import relativity from './paradox/relativity.js';
 import dyson from './paradox/dyson.js';
 import tesseract from './paradox/tesseract.js';
+import pinball from './toybox/pinball.js';
+import domino from './toybox/domino.js';
+import popup from './toybox/popup.js';
+import tiles from './toybox/tiles.js';
+import marblerun from './toybox/marblerun.js';
+import twistcube from './toybox/twistcube.js';
 
 export const DRESS = {
   // SIGNAL CUP
   core: {}, layered, tunnels, orbital, city: { floor: 'city', haze: 0.0017, dense: true },
   // PARADOX CUP and HYPERCUBE
   mobius, mirror, dream, relativity, dyson, tesseract,
+  // TOYBOX CUP and QUARTER TURN (the bedroom they stand in: toybox/room.js)
+  pinball, domino, popup, tiles, marblerun, twistcube,
 };

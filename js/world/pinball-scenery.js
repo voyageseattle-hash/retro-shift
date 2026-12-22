@@ -20,7 +20,7 @@ const Z = new THREE.Vector3(0, 0, 1);
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // How far a point of the table is from the nearest road's edge (and from the cabinet), in metres. World x/z in.
-function roomFn(world) {
+export function roomFn(world) {
   const { x1, z0, z1 } = TABLE;
   const taken = [];
   for (const p of world.paths) {

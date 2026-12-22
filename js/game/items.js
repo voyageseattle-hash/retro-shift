@@ -18,6 +18,7 @@ import { BOTH, RED, BLUE, M, solidIn } from '../world/shift.js';
 import { FORMS } from '../vehicles/forms.js';
 import { nextgen } from '../next/style.js';
 import { nextGate } from '../next/props.js';
+import { beamMaterial, beamHeights } from '../next/beam.js';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -391,7 +392,7 @@ export class Items {
       const T = r.beamTrail;
       if (!T) continue;
       if (!r.beamLine) {
-        r.beamLine = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xfff6a8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        r.beamLine = new THREE.Mesh(new THREE.BufferGeometry(), nextgen() ? beamMaterial() : new THREE.MeshBasicMaterial({ color: 0xfff6a8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
         r.beamLine.frustumCulled = false;
         this.group.add(r.beamLine);
       }
@@ -404,6 +405,7 @@ export class Items {
         pos.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, b.y + hb, b.z, a.x, a.y, a.z, b.x, b.y + hb, b.z, a.x, a.y + ha, a.z);
       }
       r.beamLine.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      if (nextgen()) r.beamLine.geometry.setAttribute('aH', beamHeights(pos.length / 18));
       r.beamLine.visible = pos.length > 0;
     }
   }

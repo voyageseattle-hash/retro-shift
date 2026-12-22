@@ -33,6 +33,7 @@ import * as THREE from '../../vendor/three.js';
 import { M, BOTH, RED, BLUE, solidIn, COLORS } from './shift.js';
 import { newFrames, putFrame } from './curved.js';
 import { toyboxEnv, TOY_YELLOW } from './toybox.js';
+import { nextCubies, nextRail, nextExpress, nextShutSign, nextPlank, nextPad, nextFrame, nextStand } from '../next/toybox/twistcube.js';
 
 // ------------------------------------------------------------------ the cube's measures
 const S = 96; // one sticker
@@ -270,7 +271,8 @@ class TwistCube {
     const main = w.main;
     const L = w.layers;
     const col = new THREE.Color();
-    const kit = () => ({ rp: [], rc: [], lp: [], lc: [], gp: [] });
+    // (draw: NEXT GEN's version of the same pieces, js/next/toybox/twistcube.js)
+    const kit = () => ({ rp: [], rc: [], lp: [], lc: [], gp: [], draw: [] });
     const quad = (K, a, b, c, d, color, k = 1) => {
       K.rp.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
       col.set(color).multiplyScalar(k);
@@ -283,6 +285,7 @@ class TwistCube {
     };
     const P = (path, i, lat, y) => path.wpoint(i, lat, y, V(0, 0, 0));
     const rail = (K, path, i, side, color) => {
+      if (L.next) return void K.draw.push((G) => nextRail(G, path, i, side, color));
       const j = path.wrap(i + 1);
       const hw = path.halfW;
       let p0 = P(path, i, side * (hw - 0.5), 0.3);
@@ -301,6 +304,7 @@ class TwistCube {
       if (i % 4 === 0) line(K, P(path, i, side * (hw + 0.2), 0.1), P(path, i, side * (hw + 0.2), 1.25), color);
     };
     const mesh = (K, parent) => {
+      if (L.next) return nextFrame(w, K.draw, parent);
       const m = L.materials(M.ALL);
       const add = (arr, colors, mat, order, lines) => {
         if (!arr.length) return;
@@ -351,6 +355,7 @@ class TwistCube {
       const p = e.path;
       const K = kit();
       const hw = p.halfW;
+      if (L.next) K.draw.push((G) => nextExpress(G, p));
       for (let i = 0; i < p.N - 1; i++) {
         const j = i + 1;
         const a = P(p, i, -hw, 0.34), b = P(p, j, -hw, 0.34), c = P(p, j, hw, 0.34), d = P(p, i, hw, 0.34);
@@ -372,6 +377,7 @@ class TwistCube {
         const i0 = main.wrap(main.index(e.def.from) + 4);
         const mh = main.halfW;
         const TOP = 10;
+        if (L.next) S2.draw.push((G) => nextShutSign(G, main, i0));
         for (const lat of [-mh - 1.2, mh + 1.2]) {
           for (const d of [-0.5, 0.5]) line(S2, P(main, i0, lat + d, 0.3), P(main, i0, lat + d, TOP), TOY_YELLOW);
         }
@@ -403,6 +409,10 @@ class TwistCube {
         };
         if (!inCell(i) || !inCell(main.wrap(i + 1))) continue;
         const j = main.wrap(i + 1);
+        if (L.next) {
+          K.draw.push((G) => nextPlank(G, main, i, pw, i));
+          continue;
+        }
         const a = P(main, i, -pw, 0.4), b = P(main, j, -pw, 0.4), c = P(main, j, pw, 0.4), d = P(main, i, pw, 0.4);
         K.gp.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
         for (const side of [-1, 1]) quad(K, P(main, i, side * pw, 0.48), P(main, j, side * pw, 0.48), P(main, j, side * (pw - 0.5), 0.48), P(main, i, side * (pw - 0.5), 0.48), TOY_YELLOW, 0.7);
@@ -449,6 +459,7 @@ class TwistCube {
   // A cubie is its plates: black plastic under the road, and a pane of coloured glass over it on each outside face.
   buildCubies() {
     const L = this.world.layers;
+    if (L.next) return this.nextCubies();
     const cell = (c) => (c < 0 ? [-H, -S / 2] : c > 0 ? [S / 2, H] : [-S / 2, S / 2]);
     const cellOf = (a) => (a < -S / 2 ? -1 : a > S / 2 ? 1 : 0);
     const col = new THREE.Color();
@@ -941,6 +952,32 @@ class TwistCube {
     }
   }
 
+  // NEXT GEN: the same cubies carrying the same stickers, drawn solid (js/next/toybox/twistcube.js).
+  nextCubies() {
+    this.neutralGeo = [];
+    for (let cx = -1; cx <= 1; cx++) for (let cy = -1; cy <= 1; cy++) for (let cz = -1; cz <= 1; cz++) {
+      if (!cx && !cy && !cz) continue;
+      const slot = V(cx, cy, cz);
+      const cubie = { slot, q: new THREE.Quaternion(), group: new THREE.Group(), stickers: [] };
+      for (const [fi, st] of STICKERS.entries()) {
+        const F = SIDES[fi];
+        if (Math.round(slot.dot(F.n)) !== 1) continue;
+        const cu = Math.round(slot.dot(F.eu)), cv = Math.round(slot.dot(F.ev));
+        const pn = posName(cu, cv);
+        cubie.stickers.push({ n0: st.n.clone(), mask: st.mask, color: st.color, spoke: !!pn && SPOKES[fi].includes(pn), gap: !!pn && GAPS.some(([f, q]) => f === fi && q === pn), hub: !cu && !cv, face: fi });
+      }
+      this.cubies.push(cubie);
+    }
+    // is a place on a face clear of the lanes by r?
+    const roadClear = (u, v, r) => {
+      let [x, z] = [Math.abs(u), Math.abs(v)].sort((a, b) => a - b);
+      if (z > ZQ) return Math.abs(x - D) >= r;
+      if (z < R * Math.sin(TH)) return Math.hypot(x - R * Math.cos(TH), z - R * Math.sin(TH)) >= r;
+      return Math.abs(Math.hypot(x - D - RF, z - ZQ) - RF) >= r;
+    };
+    nextCubies(this, { S, H, A, DC, RHO, R, D, RF, ZQ, TH, HALF_W, SIDES, faceP, roadClear });
+  }
+
   // Lens boosts: chevrons on the road wherever it crosses the middle of a sticker's run, lit red on a red sticker
   // and blue on a blue one, each for its own lens only.
   buildPads() {
@@ -954,6 +991,11 @@ class TwistCube {
       w.pads.push(pad);
       const meshes = {};
       for (const [mask, color] of [[M.RO, COLORS.red], [M.BO, COLORS.blue]]) {
+        if (L.next) {
+          w.group.add((meshes[mask] = nextPad(w, m, i, pad.w, mask)));
+          meshes[mask].visible = false;
+          continue;
+        }
         const pos = [];
         const colr = [];
         const c = new THREE.Color(color).multiplyScalar(1.2);
@@ -1433,6 +1475,11 @@ function live(race) {
 
 // ------------------------------------------------------------------ what stands still: the core, the stand, the caps
 function decor(world, L) {
+  if (L.next) {
+    nextStand(world, { H, STAND, SONG });
+    world.cube = new TwistCube(world);
+    return;
+  }
   // the core the layers turn on: seen between them while one is turning, lit from inside
   const h = H - 26;
   const core = 0x7a3cff;

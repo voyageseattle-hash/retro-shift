@@ -470,6 +470,7 @@ export class Pinball {
     const col = (both) => lens || both;
     g.fillStyle = '#05020c';
     g.fillRect(0, 0, Wd, H);
+    if (box.back) g.drawImage(box.back(p.mode), 0, 0); // (NEXT GEN: the painted glass behind the scores)
     g.textBaseline = 'middle';
     g.textAlign = 'center';
     g.font = "italic 96px 'Russo One', 'Chakra Petch', sans-serif";

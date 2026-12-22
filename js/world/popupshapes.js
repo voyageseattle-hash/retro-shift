@@ -9,14 +9,14 @@ const ring = (segs, cx, cy, r, n = 10) => {
   }
 };
 const rect = (segs, x0, y0, x1, y1) => segs.push(x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0);
-const done = (pts, segs) => {
+const done = (pts, segs, kind, ...arg) => {
   let w = 0;
   let h = 0;
   for (const [x, y] of pts) {
     w = Math.max(w, Math.abs(x) * 2);
     h = Math.max(h, y);
   }
-  return { pts, segs, w, h };
+  return { pts, segs, w, h, kind, arg }; // (kind, arg: what it's a picture of, for NEXT GEN's cards)
 };
 
 // ---------------------------------------------------------------- the city
@@ -45,7 +45,7 @@ export function building(rng, w, h) {
     const x = -a + (c / cols) * w;
     segs.push(x, top * 0.08, x, top * 0.92);
   }
-  return done(pts, segs);
+  return done(pts, segs, 'building', w, h, style, top);
 }
 
 export function clockTower(h) {
@@ -55,7 +55,7 @@ export function clockTower(h) {
   ring(segs, 0, h * 0.66, a * 0.7, 12);
   segs.push(0, h * 0.66, 0, h * 0.66 + a * 0.5, 0, h * 0.66, a * 0.35, h * 0.66);
   for (let r = 1; r < 6; r++) segs.push(-a, (r / 6) * h * 0.55, a, (r / 6) * h * 0.55);
-  return done(pts, segs);
+  return done(pts, segs, 'clockTower', h);
 }
 
 export function bus(w, h) {
@@ -68,7 +68,7 @@ export function bus(w, h) {
   ring(segs, a * 0.55, 0.42, 0.42, 8);
   ring(segs, -a * 0.7, h * 0.24, 0.22, 6);
   ring(segs, a * 0.7, h * 0.24, 0.22, 6);
-  return done(pts, segs);
+  return done(pts, segs, 'bus', w, h);
 }
 
 // An arch the road runs under: a castle gatehouse, a breaking wave, a lava-rock span.
@@ -106,7 +106,7 @@ export function arch(kind, w, h, gapW, gapH) {
     for (const s of [-1, 1]) segs.push(s * a * 0.6, h * 0.75, s * a * 0.68, h * 0.3, s * a * 0.68, h * 0.3, s * a * 0.6, h * 0.1);
     segs.push(-a * 0.1, h * 0.92, 0.5, gapH * 1.15);
   }
-  return done([...top, ...hole], segs);
+  return done([...top, ...hole], segs, 'arch', kind, w, h, gapW, gapH);
 }
 
 // ---------------------------------------------------------------- the sea
@@ -124,7 +124,7 @@ export function wave(w, h, n = 3, seed = 0) {
     segs.push(x0 + c * 0.1, hh * 0.25, x0 + c * 0.5, hh * 0.45);
   }
   pts.push([w / 2, h * 0.4], [w / 2, 0]);
-  return done(pts, segs);
+  return done(pts, segs, 'wave', w, h, n, seed);
 }
 
 export function ship(w, h) {
@@ -144,7 +144,7 @@ export function ship(w, h) {
   });
   segs.push(-a, d * 1.25, a * 0.05, h, a * 0.05, h, a, d * 1.35);
   for (let k = 0; k < 5; k++) ring(segs, -a * 0.5 + k * a * 0.25, d * 0.55, d * 0.12, 6);
-  return done(pts, segs);
+  return done(pts, segs, 'ship', w, h);
 }
 
 export function lighthouse(h) {
@@ -158,16 +158,16 @@ export function lighthouse(h) {
   }
   // the beam
   for (const s of [-1, 1]) segs.push(s * a * 0.5, h * 0.87, s * h * 0.42, h * 0.95, s * a * 0.5, h * 0.87, s * h * 0.42, h * 0.8);
-  return done(pts, segs);
+  return done(pts, segs, 'lighthouse', h);
 }
 
 export function fin(h) {
-  return done([[-0.7 * h, 0], [-0.25 * h, 0.52 * h], [0.15 * h, h], [0.3 * h, 0.5 * h], [0.45 * h, 0]], [-0.2 * h, 0.3 * h, 0.2 * h, 0.3 * h]);
+  return done([[-0.7 * h, 0], [-0.25 * h, 0.52 * h], [0.15 * h, h], [0.3 * h, 0.5 * h], [0.45 * h, 0]], [-0.2 * h, 0.3 * h, 0.2 * h, 0.3 * h], 'fin', h);
 }
 
 export function whaleTail(h) {
   const pts = [[-h * 0.1, 0], [-h * 0.07, h * 0.55], [-h * 0.5, h * 0.92], [-h * 0.42, h], [-h * 0.12, h * 0.82], [0, h * 0.72], [h * 0.12, h * 0.82], [h * 0.42, h], [h * 0.5, h * 0.92], [h * 0.07, h * 0.55], [h * 0.1, 0]];
-  return done(pts, [-h * 0.25, 0.4, -h * 0.4, 1.2, h * 0.25, 0.4, h * 0.4, 1.2]);
+  return done(pts, [-h * 0.25, 0.4, -h * 0.4, 1.2, h * 0.25, 0.4, h * 0.4, 1.2], 'whaleTail', h);
 }
 
 // A jagged lump: an iceberg, a boulder.
@@ -181,7 +181,7 @@ export function crag(rng, w, h) {
   pts.push([w / 2, 0]);
   const segs = [];
   for (let k = 2; k < pts.length - 2; k += 2) segs.push(pts[k][0], pts[k][1], pts[k][0] * 0.7, pts[k][1] * 0.35);
-  return done(pts, segs);
+  return done(pts, segs, 'crag', w, h);
 }
 
 // ---------------------------------------------------------------- the volcano
@@ -206,7 +206,7 @@ export function cone(w, h) {
   ring(segs, 0, h * 1.13, h * 0.08, 8);
   ring(segs, h * 0.09, h * 1.24, h * 0.06, 8);
   ring(segs, -h * 0.05, h * 1.33, h * 0.05, 8);
-  return done(pts, segs);
+  return done(pts, segs, 'cone', w, h);
 }
 
 // A sheet of flame the width of the road.
@@ -221,7 +221,7 @@ export function flame(w, h, n = 7) {
     segs.push(x0 + c * 0.45, hh * 0.12, x0 + c * 0.45, hh * 0.5);
   }
   pts.push([w / 2, 0]);
-  return done(pts, segs);
+  return done(pts, segs, 'flame', w, h, n);
 }
 
 // A bank of steam: scallops.
@@ -239,7 +239,7 @@ export function steam(w, h, n = 5) {
     ring(segs, cx, top * 0.45, r * 0.45, 7);
   }
   pts.push([w / 2, 0]);
-  return done(pts, segs);
+  return done(pts, segs, 'steam', w, h, n);
 }
 
 export function palm(h) {
@@ -255,7 +255,7 @@ export function palm(h) {
     const my = cy + Math.sin(an) * r * 0.75;
     segs.push(cx, cy, mx, my, mx, my, cx + Math.cos(an) * r, cy + Math.sin(an) * r * 0.45 - r * 0.2);
   }
-  return done(pts, segs);
+  return done(pts, segs, 'palm', h);
 }
 
 // ---------------------------------------------------------------- the little pieces that line the road
@@ -265,7 +265,7 @@ export function lamp(h) {
   const a = h * 0.035;
   const pts = [[-a, 0], [-a, h * 0.8], [-h * 0.14, h * 0.84], [-h * 0.1, h * 0.96], [0, h], [h * 0.1, h * 0.96], [h * 0.14, h * 0.84], [a, h * 0.8], [a, 0]];
   const segs = [-h * 0.14, h * 0.84, h * 0.14, h * 0.84, -a * 3, 0.5, a * 3, 0.5];
-  return done(pts, segs);
+  return done(pts, segs, 'lamp', h);
 }
 
 // a lollipop street tree
@@ -279,7 +279,7 @@ export function tree(h) {
     pts.push([Math.cos(an) * r * (1 + 0.1 * Math.sin(k * 2.6)), cy + Math.sin(an) * r]);
   }
   pts.push([a, cy - r * 0.8], [a, 0]);
-  return done(pts, [0, cy - r * 0.8, 0, cy, 0, cy - r * 0.3, -r * 0.4, cy + r * 0.2, 0, cy - r * 0.1, r * 0.45, cy + r * 0.3]);
+  return done(pts, [0, cy - r * 0.8, 0, cy, 0, cy - r * 0.3, -r * 0.4, cy + r * 0.2, 0, cy - r * 0.1, r * 0.45, cy + r * 0.3], 'tree', h);
 }
 
 export function house(w, h) {
@@ -290,7 +290,7 @@ export function house(w, h) {
   rect(segs, -a * 0.75, h * 0.25, -a * 0.4, h * 0.48);
   rect(segs, a * 0.4, h * 0.25, a * 0.75, h * 0.48);
   segs.push(-a, h * 0.6, a, h * 0.6);
-  return done(pts, segs);
+  return done(pts, segs, 'house', w, h);
 }
 
 export function stopSign(h) {
@@ -303,19 +303,19 @@ export function stopSign(h) {
     pts.push([Math.cos(an) * r, cy + Math.sin(an) * r]);
   }
   pts.push([a, cy - r], [a, 0]);
-  return done(pts, [-r * 0.5, cy, r * 0.5, cy]);
+  return done(pts, [-r * 0.5, cy, r * 0.5, cy], 'stopSign', h);
 }
 
 export function buoy(h) {
   const a = h * 0.22;
   const pts = [[-a * 1.3, 0], [-a, h * 0.35], [-a * 0.45, h * 0.4], [-a * 0.3, h * 0.8], [-a * 0.5, h * 0.84], [0, h], [a * 0.5, h * 0.84], [a * 0.3, h * 0.8], [a * 0.45, h * 0.4], [a, h * 0.35], [a * 1.3, 0]];
-  return done(pts, [-a * 1.15, h * 0.18, a * 1.15, h * 0.18, -a * 0.38, h * 0.6, a * 0.38, h * 0.6]);
+  return done(pts, [-a * 1.15, h * 0.18, a * 1.15, h * 0.18, -a * 0.38, h * 0.6, a * 0.38, h * 0.6], 'buoy', h);
 }
 
 export function sailboat(h) {
   const a = h * 0.5;
   const pts = [[-a * 0.7, 0], [-a, h * 0.2], [-a * 0.08, h * 0.2], [-a * 0.08, h], [a * 0.75, h * 0.28], [a * 0.02, h * 0.28], [a * 0.02, h * 0.2], [a, h * 0.2], [a * 0.72, 0]];
-  return done(pts, [-a * 0.16, h * 0.9, -a * 0.75, h * 0.28, -a * 0.75, h * 0.28, -a * 0.16, h * 0.28, a * 0.2, h * 0.5, a * 0.42, h * 0.5]);
+  return done(pts, [-a * 0.16, h * 0.9, -a * 0.75, h * 0.28, -a * 0.75, h * 0.28, -a * 0.16, h * 0.28, a * 0.2, h * 0.5, a * 0.42, h * 0.5], 'sailboat', h);
 }
 
 // a clump of reeds or sea grass
@@ -329,7 +329,7 @@ export function reeds(w, h, seed = 0) {
     pts.push([x - w * 0.07, hh * 0.2], [x + lean, hh], [x + w * 0.07, hh * 0.2]);
   }
   pts.push([w / 2, 0]);
-  return done(pts, []);
+  return done(pts, [], 'reeds', w, h, seed);
 }
 
 export function fish(h) {
@@ -338,7 +338,7 @@ export function fish(h) {
   const segs = [];
   ring(segs, h * 0.07, h * 0.86, h * 0.03, 6);
   segs.push(-h * 0.02, h * 0.74, h * 0.16, h * 0.68);
-  return done(pts, segs);
+  return done(pts, segs, 'fish', h);
 }
 
 export function fern(h) {
@@ -352,7 +352,7 @@ export function fern(h) {
     Rr.unshift([h * 0.04, y + h * 0.04], [r, y + h * 0.02], [h * 0.04, y - h * 0.05]);
   }
   pts.push(...L, [0, h], ...Rr, [h * 0.03, 0]);
-  return done(pts, [0, h * 0.1, 0, h * 0.92]);
+  return done(pts, [0, h * 0.1, 0, h * 0.92], 'fern', h);
 }
 
 // a little vent with a puff over it
@@ -363,7 +363,7 @@ export function vent(h) {
   ring(segs, 0, h * 0.82, h * 0.1, 7);
   ring(segs, h * 0.12, h * 0.98, h * 0.07, 6);
   segs.push(-a * 0.1, h * 0.56, -a * 0.25, h * 0.2, a * 0.12, h * 0.58, a * 0.3, h * 0.25);
-  return done(pts, segs);
+  return done(pts, segs, 'vent', h);
 }
 
 // a long-necked dinosaur, because every pop-up volcano has one
@@ -377,5 +377,5 @@ export function dino(h) {
   const segs = [];
   ring(segs, u * 0.62, u * 0.94, u * 0.02, 5);
   for (let k = 0; k < 4; k++) segs.push(-u * 0.4 + k * u * 0.18, u * 0.56, -u * 0.34 + k * u * 0.18, u * 0.46);
-  return done(pts, segs);
+  return done(pts, segs, 'dino', h);
 }
