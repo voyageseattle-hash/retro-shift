@@ -13,6 +13,7 @@ import { M, BLUE, solidIn } from '../world/shift.js';
 import { towerState, springArm, springSolid, trayK } from '../world/marblerun.js';
 import { hitRacer } from './hazards.js';
 import { FORMS } from '../vehicles/forms.js';
+import { giantMarble } from '../next/toybox/marblerun-parts.js';
 
 const LIFT_V = 62; // m/s the chain carries you at
 const SLIDE = 36; // m/s of sideways slide per unit of tilt (sin)
@@ -49,7 +50,8 @@ export class DropTower {
       const mats = race.world.layers.materials(mask);
       const root = new THREE.Group();
       const ball = new THREE.Group();
-      ball.add(new THREE.Mesh(ico, mats.fill), new THREE.LineSegments(edges, mats.wire), new THREE.LineSegments(swirl, mats.wire));
+      if (race.world.layers.next) ball.add(giantMarble(race.world, mask, MARBLE_R));
+      else ball.add(new THREE.Mesh(ico, mats.fill), new THREE.LineSegments(edges, mats.wire), new THREE.LineSegments(swirl, mats.wire));
       root.add(ball);
       root.visible = false;
       this.group.add(root);
