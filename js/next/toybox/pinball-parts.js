@@ -20,7 +20,7 @@ const LENS = `
 function playfieldMaterial(per) {
   const pit = V3(20, 468), m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.2, metalness: 0 });
   return patchNext(m, {
-    per, key: 'pinfield', neutral: true, uniforms: { uPit: { value: new THREE.Vector2(pit.x, pit.z) } },
+    per, key: 'pinfield', neutral: true, specK: '0.22', uniforms: { uPit: { value: new THREE.Vector2(pit.x, pit.z) } },
     pars: `uniform vec2 uPit; ${LENS}
       float ln(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w - f, w + f, abs(d)); }`,
     body: `
@@ -58,7 +58,7 @@ function playfieldMaterial(per) {
       // the clear coat: swirls and a little dirt where the ball runs
       float swirl = smoothstep(0.48, 0.70, texture2D(uNoise, p * 0.041).r);
       diffuseColor.rgb = c * (0.82 + 0.3 * n1.r);
-      nRough = 0.07 + 0.16 * swirl; nMetal = 0.0;
+      nRough = 0.20 + 0.14 * swirl; nMetal = 0.0;
       nBump += (viewMatrix * vec4((n1.b - 0.5) * 0.05, 0.0, (n1.a - 0.5) * 0.05, 0.0)).xyz;
       nEmis += diffuseColor.rgb * 0.10; // (lit from under, where the ink is thin)`,
   });
@@ -216,8 +216,8 @@ export function nextPinballParts(world) {
     };
     const mask = b.side < 0 ? M.R : M.B, W = paintOf(mask);
     inner.add(Q.mesh(M.ALL, (H) => {
-      plate(H, outline(-0.1), 0.42, 0.42, [[0.68, 0.62, 0.5], 0.10, 0, 0, T.PLASTIC]);
-      plate(H, outline(-0.75), 0.55, 0.14, [[0.72, 0.68, 0.58], 0.08, 0, 0.04, T.PLASTIC]);
+      plate(H, outline(-0.7), 0.42, 0.42, [[0.68, 0.62, 0.5], 0.10, 0, 0, T.PLASTIC]);
+      plate(H, outline(-1.5), 0.62, 0.22, [[0.72, 0.68, 0.58], 0.08, 0, 0.04, T.PLASTIC]);
       H.mat(...CHROME);
       H.lathe([0, 0.5, 0], [[2.3, 0], [2.3, 0.12], [1.9, 0.2], [0, 0.22]], { n: 28 });
       H.mat(PAINT.black, 0.3, 0, 0, T.PLASTIC);
@@ -225,18 +225,18 @@ export function nextPinballParts(world) {
     }));
     // the rubber, and a stripe down the bat, in its world's colour
     inner.add(Q.mesh(mask, (H) => {
-      const o = outline(0.18), bands = [[0, 0.02], [0.24, 0.1], [0.24, 0.42], [0, 0.52]];
+      const o = outline(0.18), bands = [[0, 0], [0, 0.42], [0.35, 0.72], [0.9, 0.72], [1.25, 0.42]] // (how far in, how high);
       H.mat(W.paint, 0.5, 0, 0.25, T.RUBBER);
-      const i0 = outline(-0.2);
+      const i0 = outline(-0.82);
       o.forEach((p, k) => {
         const n = (k + 1) % o.length, nn = norm([o[n][1] - p[1], 0, p[0] - o[n][0]]);
-        const P = (c, e, [d, y]) => [c[0] + (c[0] - e[0]) * d * 2, y, c[1] + (c[1] - e[1]) * d * 2];
-        for (let s = 0; s < 3; s++) H.quad(P(p, i0[k], bands[s]), P(o[n], i0[n], bands[s]), P(o[n], i0[n], bands[s + 1]), P(p, i0[k], bands[s + 1]), nn);
+        const P = (c, e, [d, y]) => [c[0] + (e[0] - c[0]) * d, y, c[1] + (e[1] - c[1]) * d];
+        for (let s = 0; s < 4; s++) H.quad(P(p, i0[k], bands[s]), P(o[n], i0[n], bands[s]), P(o[n], i0[n], bands[s + 1]), P(p, i0[k], bands[s + 1]), s === 0 ? nn : [nn[0] * [0, 0.7, 0, -0.7][s], [0, 0.7, 1, 0.7][s], nn[2] * [0, 0.7, 0, -0.7][s]]);
       });
     }));
     const lit = Q.mesh(mask, (H) => {
       H.mat(W.light, 0.2, 0, 1.4, T.LAMP);
-      H.quad([-1.7, 0.59, 4], [1.7, 0.59, 4], [0.7, 0.59, len + 0.6], [-0.7, 0.59, len + 0.6], [0, 1, 0]);
+      H.quad([-1.5, 0.68, 4], [1.5, 0.68, 4], [0.45, 0.68, len + 0.2], [-0.45, 0.68, len + 0.2], [0, 1, 0]);
     }, { shadow: false });
     inner.add(lit);
     G.add(outer);
@@ -339,7 +339,7 @@ export function nextPinballParts(world) {
   // ---- the kickback's chevrons
   {
     const m = world.main, i0 = m.index(world.def.pin.kickback), tris = [];
-    for (let k = 0; k < 3; k++) tris.push(...chevron(m, i0 + k * 3, 7.5, 3, 1.5, 0.1));
+    for (let k = 0; k < 3; k++) tris.push(...chevron(m, i0 + k * 3, 7.5, 3, 2, 0.1));
     art.kick = dimmer(world, tris, AMBER);
     art.kick.visible = false;
     G.add(art.kick);

@@ -28,11 +28,15 @@ const ALL = `
     float key = smoothstep(-0.05, 0.05, 1.32 + 1.9 * saw - inn);
     c = mix(c, vec3(0.012), key);
     c = mix(c, sideInk * (0.75 + 0.5 * saw), flame);
-    float half1 = length(fract(mat2(0.7071, -0.7071, 0.7071, 0.7071) * vec2(s, x) / 0.55) - 0.5);
-    c = mix(c, vec3(0.012), flame * (1.0 - smoothstep(0.06, 0.30, half1 + 0.22 * saw)) * 0.65 * (1.0 - smoothstep(0.1, 0.5, fwidth(s))));
+    // a gold pinstripe inside the band, and a second, darker tongue in its middle
+    float tongue = 0.35 + 1.2 * saw - inn;
+    c = mix(c, sideInk * 0.28, smoothstep(-0.05, 0.05, tongue));
+    c = mix(c, vec3(0.62, 0.36, 0.09), stripe(tongue, 0.05));
+    float half1 = length(fract(mat2(0.7071, -0.7071, 0.7071, 0.7071) * vec2(s, x) / 0.42) - 0.5);
+    c = mix(c, vec3(0.012), flame * (1.0 - smoothstep(0.06, 0.30, half1 + 0.22 * saw)) * 0.45 * (1.0 - smoothstep(0.1, 0.5, fwidth(s))));
     // lamp inserts down the middle: arrowheads of moulded plastic, lit in a run
     float q = fract(s / 14.0) * 14.0 - 7.0, n = floor(s / 14.0);
-    float tri = max(ax * 0.86 + q * 0.5, -q) - 1.05; // (points up the lane)
+    float tri = max(ax * 0.90 + q * 0.42, -q) - 0.85; // (points up the lane)
     float fw = fwidth(x) + fwidth(s);
     float ins = smoothstep(fw, -fw, tri), rimm = smoothstep(fw, -fw, tri - 0.20) - ins;
     c = mix(c, vec3(0.012), rimm);
@@ -45,7 +49,7 @@ const ALL = `
     // the ball's swirls in the clear coat
     float swirl = smoothstep(0.52, 0.7, texture2D(uNoise, vWP.xz * 0.035).r);
     diffuseColor.rgb = c;
-    nRough = 0.10 + 0.13 * swirl + 0.05 * g2; nMetal = 0.0;
+    nRough = 0.23 + 0.12 * swirl + 0.05 * g2; nMetal = 0.0;
     wetness = 0.62 - 0.25 * swirl;
     nBump = (viewMatrix * vec4((n2.b - 0.5) * 0.05, 0.0, (n2.a - 0.5) * 0.05, 0.0)).xyz;
     // steel edge strip, and the tube of light let into it

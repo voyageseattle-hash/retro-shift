@@ -6,7 +6,7 @@ import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
 import { TABLE, SC, V3, tableY } from '../../world/pinball.js';
 import { roomFn } from '../../world/pinball-scenery.js';
-import { arr, norm, sub, cross } from '../geo.js';
+import { arr, norm, sub } from '../geo.js';
 import { bulk } from '../parts.js';
 import { toys, paintOf, T, PAINT } from './kit.js';
 
@@ -74,8 +74,9 @@ export function pinballTable(world, L) {
     const G = g(M.ALL, p), H = g(mask, p), W = paintOf(mask), h = r * 0.95, [x, y, z] = p;
     G.mat(...CHROME);
     G.lathe([x, y, z], [[r * 1.24, 0], [r * 1.2, 0.35], [r * 0.95, 0.5]], { n: 28 });
-    G.mat([0.60, 0.55, 0.46], 0.22, 0, 0, T.PLASTIC);
+    G.mat([0.42, 0.37, 0.29], 0.3, 0, 0, T.PLASTIC);
     G.lathe([x, y, z], [[r * 1.02, 0.3], [r * 0.9, r * 0.16], [r * 0.66, r * 0.3], [r * 0.58, r * 0.55], [r * 0.62, h]], { n: 28 });
+    bulk(L, M.ALL, x, y + h * 0.6, z, r * 1.7, h * 1.3, r * 1.7, 0);
     H.mat(W.paint, 0.05, 0, 0.22, T.CANDY, 0.3);
     H.lathe([x, y + h, z], [[r * 0.6, -0.04], [r * 0.96, 0.02], [r * 1.03, r * 0.07], [r * 1.0, r * 0.15], [r * 0.86, r * 0.22], [r * 0.34, r * 0.27], [0, r * 0.28]], { n: 32 });
     H.mat(W.hot, 0.2, 0, 1.5, T.LAMP);
@@ -386,6 +387,7 @@ function roads(world, { L, P, g, at, wire, post, bulb }) {
   const rim = [];
   for (let i = D.i0 + 1; i <= D.i1 - 1; i++) rim.push(at(lane, i, -12, -0.4));
   for (let i = D.i1 - 1; i > D.i0; i--) rim.push(at(lane, i, 12, -0.4));
+  const mid = [0, 2].map((e) => rim.reduce((a, p) => a + p[e], 0) / rim.length);
   rim.forEach((p, k) => {
     const q = rim[(k + 1) % rim.length], G = g(M.ALL, p);
     p[1] = tableY(p[2]) - 0.4;
@@ -393,7 +395,8 @@ function roads(world, { L, P, g, at, wire, post, bulb }) {
     G.mat([0.05, 0.016, 0.02], 0.35, 0, 0, T.WOOD, 0.4);
     G.quad([p[0], p[1] - 13, p[2]], [q[0], q[1] - 13, q[2]], [q[0], q[1], q[2]], p);
     G.mat([1, 0.10, 0.04], 0.2, 0, 1.5, T.LAMP);
-    G.tube([[p[0], p[1] - 1.6, p[2]], [q[0], q[1] - 1.6, q[2]]], 0.16, { n: 6 });
+    const lit = (e) => { const d = Math.hypot(e[0] - mid[0], e[2] - mid[1]); return [e[0] + ((mid[0] - e[0]) / d) * 0.5, e[1] - 1.6, e[2] + ((mid[1] - e[2]) / d) * 0.5]; };
+    G.tube([lit(p), lit(q)], 0.16, { n: 6 });
   });
   wire(g(M.ALL, rim[0]), rim, 0.42, CHROME, 8, true);
 
@@ -405,8 +408,6 @@ function roads(world, { L, P, g, at, wire, post, bulb }) {
       if (ramp.py[i] - tableY(ramp.pz[i]) < 1.2) { if (top.length) break; continue; }
       top.push(at(ramp, i, s * (ramp.halfW + 0.5), 3.4));
       if (i === ramp.N - 1) break;
-      const G = g(M.X, top[0]), a = at(ramp, i, s * (ramp.halfW + 0.5), 1.15), b = at(ramp, i + 1, s * (ramp.halfW + 0.5), 1.15);
-      void G; void a; void b;
     }
     if (top.length > 1) {
       wire(g(M.ALL, top[0]), top, 0.24);
@@ -437,11 +438,9 @@ function roads(world, { L, P, g, at, wire, post, bulb }) {
 
   // ---- the wire ramp: a habitrail
   const W = K.wire;
-  let L1 = [[], []];
   const lines = [[-2.9, 1.6], [2.9, 1.6], [-2.2, -0.7], [2.2, -0.7]];
   const runs = lines.map(() => []);
   const done = () => runs.forEach((r) => { if (r.length > 1) wire(g(M.ALL, r[0]), r, 0.2, CHROME, 7); r.length = 0; });
-  void L1;
   for (let i = 0; i < W.N; i++) {
     const lift = W.py[i] - tableY(W.pz[i]);
     if (lift < 2) { done(); continue; }
@@ -526,4 +525,3 @@ function backbox(world, { L, P, g, bulb }) {
     bulb([x + (k - 8.5) * (bw / 18), cy + H / 2 + 9.5, z - 4], 2.6, paintOf(mask).light, mask);
   }
 }
-void cross;
