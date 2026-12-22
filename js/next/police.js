@@ -44,8 +44,9 @@ const GLASS = [0.006, 0.008, 0.012];
 
 function cruiser(G) {
   const white = [0.62, 0.63, 0.70], black = [0.012, 0.012, 0.018];
-  G.mat(black, 0.28, 0.4);
+  G.mat(white, 0.2, 0.25);
   shell(G, [[-2.42, 0.86, 0.34, 0.86], [-2.2, 0.95, 0.26, 0.96], [-1.2, 1.0, 0.2, 0.99], [-0.95, 1.0, 0.2, 0.98]].map(([z, w, y0, y1]) => ({ z, w, y0, y1, e: 0.34 })));
+  G.mat([0.03, 0.03, 0.045], 0.22, 0.4);
   shell(G, [[0.95, 1.0, 0.2, 0.96], [1.4, 0.99, 0.2, 0.90], [2.1, 0.93, 0.24, 0.76], [2.42, 0.80, 0.32, 0.62]].map(([z, w, y0, y1]) => ({ z, w, y0, y1, e: 0.34 })));
   G.mat(white, 0.2, 0.25);
   shell(G, [[-0.95, 1.005, 0.2, 0.985], [0, 1.01, 0.2, 0.98], [0.95, 1.005, 0.2, 0.965]].map(([z, w, y0, y1]) => ({ z, w, y0, y1, e: 0.34 })));
@@ -166,9 +167,9 @@ export class Beam {
     const g = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0);
     this.material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 1 } },
-      vertexShader: 'varying vec3 vN, vV; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vV = -p.xyz; vN = normalMatrix * vec3(normal.x, 0.0, normal.z); gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying vec3 vN, vV; uniform vec3 uC; uniform float uK; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4((uC * f * f * 1.4 + vec3(1.0) * pow(f, 14.0) * 1.6) * uK, 1.0); }',
+      uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 1 }, uFade: { value: 0 } },
+      vertexShader: 'varying vec3 vN, vV; varying float vY; void main(){ vY = position.y; vec4 p = modelViewMatrix * vec4(position, 1.0); vV = -p.xyz; vN = normalMatrix * vec3(normal.x, 0.0, normal.z); gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'varying vec3 vN, vV; varying float vY; uniform vec3 uC; uniform float uK, uFade; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4((uC * f * f * 1.4 + vec3(1.0) * pow(f, 14.0) * 1.6) * uK * mix(1.0, (1.0 - vY) * (1.0 - vY), uFade), 1.0); }',
     });
     Object.defineProperty(this.material, 'opacity', { get: () => this.material.uniforms.uK.value, set: (v) => (this.material.uniforms.uK.value = v) });
     this.mesh = new THREE.Mesh(g, this.material);
@@ -232,6 +233,7 @@ export class Mark {
     this.fx.children[0].renderOrder = 6;
     // a shaft of light climbs out of the spot as the shot comes
     this.shaft = new Beam(color, radius * 0.3).aim(new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    this.shaft.material.uniforms.uFade.value = 1;
     this.fx.add(this.shaft.mesh);
   }
   update(t, warn) {

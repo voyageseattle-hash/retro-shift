@@ -14,8 +14,8 @@ const TAU = Math.PI * 2;
 // ------------------------------------------------------------------ the black hole
 // Light bends round it, so what you see of the disc isn't an ellipse: its far side stands up over the shadow and a second,
 // thinner image hangs under it. The bending never changes, so it's traced once, a ray per texel, into two small maps:
-// A where a ray meets the disc (its first and second crossings, in the disc's own plane), B whether it falls in, and how
-// far it's turned. The shader then only has to paint a turning disc through them. Lengths are in Schwarzschild radii.
+// A where a ray meets the disc (its first and second crossings, in the disc's own plane), B how
+// far out those are (steady where the ray flips from one side of the disc to the other) and how far it's turned. The shader then only has to paint a turning disc through them. Lengths are in Schwarzschild radii.
 const HOLE = { n: 256, ext: 12.5, r0: 2.7, r1: 10.4, tilt: 0.15, roll: -0.2, size: 0.62 }; // size: tan of the angle ext covers
 let MAPS = null;
 function holeMaps() {
@@ -29,11 +29,10 @@ function holeMaps() {
     let vx = 0, vy = 0, vz = 1;
     const h2 = x * x + y * y; // (angular momentum squared, for a ray coming in straight)
     const hit = [];
-    let inside = 0, near = 99;
+    let inside = 0;
     let side = y * ny + z * nz;
     for (let k = 0; k < 260; k++) {
       const r2 = x * x + y * y + z * z, r = Math.sqrt(r2);
-      near = Math.min(near, r);
       if (r < 1.02) { inside = 1; break; }
       if (z > 26 || (r > 30 && z > 0)) break;
       const dt = Math.max(0.04, Math.min(1.2, (r - 0.9) * 0.16));
@@ -44,17 +43,14 @@ function holeMaps() {
       if (s2 * side < 0 && hit.length < 4) {
         const t = side / (side - s2);
         const px = x + (X - x) * t, py = y + (Y - y) * t, pz = z + (Z - z) * t;
-        const d = Math.hypot(px, py, pz);
-        if (d > 1.2 && d < HOLE.r1 * 1.6) hit.push(px, -py * nz + pz * ny); // (the disc's own two axes)
-        else if (d >= HOLE.r1 * 1.6 && !hit.length) hit.push(); // passes outside it
+        hit.push(px, -py * nz + pz * ny); // (the disc's own two axes)
       }
       side = s2;
       x = X; y = Y; z = Z;
     }
     const o = (j * n + i) * 4, v = Math.hypot(vx, vy, vz) || 1;
-    for (let k = 0; k < 4; k++) A[o + k] = H(hit[k] ?? 0);
-    B[o] = H(inside);
-    B[o + 1] = H(near);
+    for (let k = 0; k < 4; k++) A[o + k] = H(hit[k] ?? 99); // (a miss is far outside the disc, so nothing shows between it and a hit)
+    for (const k of [0, 1]) B[o + k] = H(hit.length > k * 2 ? Math.hypot(hit[k * 2], hit[k * 2 + 1]) : 99);
     B[o + 2] = H(inside ? 0 : vx / v);
     B[o + 3] = H(inside ? 0 : vy / v);
   }
@@ -87,8 +83,8 @@ const VOID_GLSL = `
   // which world a part of the sky belongs to: 0 ember, 1 ice; a lens makes it all its own
   float worldK(float k){ return clamp(mix(k, step(uSunW, uMoonW), abs(uSunW - uMoonW)), 0.0, 1.0); }
   // the disc at p (its own plane): colour, and how much it hides
-  vec4 disc(vec2 p, float k){
-    float r = length(p);
+  vec4 disc(vec2 p, float r0, float k){
+    float r = max(length(p), r0);
     float in_ = smoothstep(${f(HOLE.r0 * 0.92)}, ${f(HOLE.r0 * 1.12)}, r), out_ = 1.0 - smoothstep(${f(HOLE.r1 * 0.62)}, ${f(HOLE.r1)}, r);
     if (in_ * out_ <= 0.0) return vec4(0.0);
     // it turns faster the closer in, so the streaks shear: two turns of them, each let go before it winds up too tight
@@ -146,7 +142,8 @@ const VOID_GLSL = `
       float edge = 1.0 - smoothstep(0.75, 0.99, max(abs(m.x), abs(m.y)));
       ds = normalize(d + (uHx * B.z + uHy * B.w) * edge * 0.8);
       vec4 A = texture2D(uHoleA, uv);
-      vec4 d1 = disc(A.xy, hk), d2 = disc(A.zw, hk);
+      // (over the shadow only the disc's near side can show)
+      vec4 d1 = disc(A.xy, B.x, hk) * (1.0 - step(length(m) * ${f(HOLE.ext)}, 2.6) * step(0.0, A.y)), d2 = disc(A.zw, B.y, hk) * smoothstep(2.62, 2.74, length(m) * ${f(HOLE.ext)});
       dc = vec4(d1.rgb + d2.rgb * (1.0 - d1.a), 1.0 - (1.0 - d1.a) * (1.0 - d2.a));
     }
     vec3 st = mix(vec3(1.3, 0.72, 0.55), vec3(0.62, 0.95, 1.5), k);
@@ -590,7 +587,7 @@ const ROAD = `
   stone += vec3(0.05, 0.04, 0.09) * vn;
   float keep = 1.0 - paint * wear;
   diffuseColor.rgb = mix(diffuseColor.rgb, stone * (1.0 - 0.7 * sj), body * keep);
-  nRough = mix(nRough, 0.20 + 0.16 * n1.r + 0.1 * r1, body * keep);
+  nRough = mix(nRough, 0.32 + 0.14 * n1.r + 0.08 * r1, body * keep);
   wetness = mix(wetness, 0.75, body);
   nBump *= mix(1.0, 0.25, body);
   {
