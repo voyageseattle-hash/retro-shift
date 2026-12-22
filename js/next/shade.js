@@ -89,7 +89,7 @@ export const SKY_GLSL = `
     return clamp(mix(k, step(uSunW, uMoonW), abs(uSunW - uMoonW)), 0.0, 1.0);
   }
   vec3 skyBase(vec3 d){
-    float y = max(d.y, 0.0) * (1.0 + 2.4 * uSpace);
+    float y = min(max(d.y, 0.0) * (1.0 + 2.4 * uSpace), 1.0);
     float k = skySide(d);
     // ember dusk: gold at the horizon, crimson, wine, near black
     vec3 r = mix(vec3(0.86, 0.17, 0.035), vec3(0.50, 0.022, 0.045), smoothstep(0.0, 0.13, y));

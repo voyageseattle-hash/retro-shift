@@ -27,8 +27,8 @@ import { Mobius } from './mobius.js';
 import { buildPhosphor } from './phosphor.js';
 import { nextgen } from '../next/style.js';
 import { NextLayers } from '../next/layers.js';
-import { buildNextRoads } from '../next/road.js';
-import { nextObstacle, nextShard } from '../next/props.js';
+import { buildNextRoads, nextWater } from '../next/road.js';
+import { nextObstacle, nextShard, nextDoor } from '../next/props.js';
 import { buildSkyline, skyDirs } from '../next/env.js';
 import { DRESS } from '../next/courses.js';
 
@@ -666,6 +666,10 @@ export class TrackWorld {
   buildWater() {
     const main = this.main;
     for (const w of this.def.water || []) {
+      if (this.layers.next) {
+        nextWater(this, w);
+        continue;
+      }
       const i0 = main.index(w.at);
       const n = Math.round(w.len / main.ds);
       const pos = [];
@@ -806,6 +810,20 @@ export class TrackWorld {
   addDoor(o, path, i, w, len, mask, mats, root) {
     const r = o.r ?? path.halfW + 4.5;
     const cy = o.cy ?? path.halfW * 0.35;
+    const iris = this.layers.next ? nextDoor(this.layers, r, mask, root) : this.wireDoor(r, mask, mats, root);
+    const p = path.point(i, 0, cy);
+    root.position.copy(p);
+    root.rotation.y = Math.atan2(path.thx[i], path.thz[i]);
+    spot(this, path, i).add(root);
+    const h = 4.2;
+    const ob = { path, i, f: path.frac(i), lat: 0, w, len, h, mask, type: 'wall', door: true, root, sweep: 0, phase: 0, baseLat: 0 };
+    this.obstacles.push(ob);
+    this.animated.push((t) => (iris.rotation.z = t * 0.35));
+    return ob;
+  }
+
+  // CLASSIC's hatch, in lines and light. Returns the part that turns.
+  wireDoor(r, mask, mats, root) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 6), mats.fill);
     disc.rotation.z = Math.PI / 2;
     root.add(disc);
@@ -856,15 +874,7 @@ export class TrackWorld {
     const ring = new THREE.Mesh(tint(new THREE.RingGeometry(r * 0.86, r, 6, 1), 0.9), mats.ribbon);
     ring.rotation.z = Math.PI / 2;
     root.add(ring);
-    const p = path.point(i, 0, cy);
-    root.position.copy(p);
-    root.rotation.y = Math.atan2(path.thx[i], path.thz[i]);
-    spot(this, path, i).add(root);
-    const h = 4.2;
-    const ob = { path, i, f: path.frac(i), lat: 0, w, len, h, mask, type: 'wall', door: true, root, sweep: 0, phase: 0, baseLat: 0 };
-    this.obstacles.push(ob);
-    this.animated.push((t) => (iris.rotation.z = t * 0.35));
-    return ob;
+    return iris;
   }
 
   // ------------------------------------------------------------------ obstacles, pads, shards
