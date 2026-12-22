@@ -28,7 +28,8 @@ export const DYSON = {
   num: '15',
   name: 'DYSON SPHERE',
   blurb: 'One lap of a shell round a star: the dark outside, over the rim, and an orbit of the inside.',
-  decor: (world, L, main, rng) => dysonArt(world, L, main, rng, openings(main)),
+  // (NEXT GEN builds its own scenery: next/paradox/dyson.js)
+  decor: (world, L, main, rng) => L.next || dysonArt(world, L, main, rng, openings(main)),
   seed: 1515,
   laps: 1,
   sun: 0,
