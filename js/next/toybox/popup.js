@@ -141,4 +141,31 @@ const ROAD = `
     nEmis *= 1.0 - 0.6 * smoothstep(1.5, 1.3, ax);
   }`;
 
-export default { ...TOYBOX('floor'), decor: book, road: { all: ROAD } };
+// A road that only one world prints: one ink on its own board, crease lines for joints, gold tabs at the edges. Lit through
+// the paper from beneath, so it still reads as that world's own; the light along its edge is the road's (next/road.js).
+const ONE = (dark, ink, glow) => `
+  {
+    float led = stripe(ax - (hw - 0.4), 0.16), under = exp(-max(hw - 0.4 - ax, 0.0) * 0.9);
+    vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * vec2(x, s) / 0.5;
+    float fw = max(fwidth(q.x), fwidth(q.y));
+    // chevrons folded into the board, one ply up and one ply down
+    float zig = s / 9.0 - ax * 0.09, ply = every(zig, 0.5), crease = max(every(zig, 0.018), every(zig + 0.5, 0.018));
+    float tone = mix(0.16, 0.46, ply), rr = sqrt(tone) * 0.56;
+    float d = mix(1.0 - smoothstep(rr - fw, rr + fw, length(fract(q) - 0.5)), tone, smoothstep(0.35, 0.9, fw));
+    diffuseColor.rgb = mix(vec3(${dark}), vec3(${ink}), d) * (0.86 + 0.28 * n3.g) * (1.0 - 0.6 * crease);
+    nRough = mix(0.36, 0.6, ply); nMetal = 0.0; wetness = 0.30 * (1.0 - ply);
+    nEmis = vec3(${glow}) * (led * 3.4 + under * 0.14 + d * 0.05 + crease * (0.55 + 0.35 * sin(s * 0.09 - uTime * 3.0)));
+    float foil = max(stripe(ax - (hw - 1.1), 0.07), stripe(ax - hw * 0.5, 0.07) * every(s / 7.0, 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.46, 0.14), foil);
+    nRough = mix(nRough, 0.26, foil); nMetal = foil * 0.9;
+  }`;
+
+export default {
+  ...TOYBOX('floor'),
+  decor: book,
+  road: {
+    all: ROAD,
+    red: ONE('0.11, 0.008, 0.014', '0.50, 0.035, 0.045', '1.0, 0.09, 0.03'),
+    blue: ONE('0.006, 0.022, 0.10', '0.025, 0.15, 0.58', '0.05, 0.42, 1.0'),
+  },
+};
