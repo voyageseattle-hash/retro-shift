@@ -7,7 +7,7 @@ import { SIZE, FRAME } from '../../world/slidepuzzle.js';
 import { M } from '../../world/shift.js';
 import { arr } from '../geo.js';
 import { T, PAINT, WORLD } from './kit.js';
-import { STICK, grain, toyBlock } from './tiles-board.js';
+import { STICK, grain, toyBlock } from './tiles-print.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const TAU = Math.PI * 2;
