@@ -29,6 +29,8 @@ import * as S from '../world/popupshapes.js';
 import { patchPlate, cardMaterial, followCards, cardLines, Tuft } from '../world/popupprint.js';
 import { FORMS } from '../vehicles/forms.js';
 import { mulberry32, smoothstep, clamp } from '../core/util.js';
+import { nextgen } from '../next/style.js';
+import { NextBook } from '../next/toybox/popup-book.js';
 
 const W = BOOK.W;
 const D = BOOK.D;
@@ -70,11 +72,13 @@ const STORY = [
   ['THE VOLCANO', 'Turn it again, and the mountain woke up cross.', 'Red fire, blue steam, and one road between them.'],
 ];
 
-function drawPrint(idx, plate, paths) {
+// (res: drawn this many times larger, for NEXT GEN)
+function drawPrint(idx, plate, paths, res = 1) {
   const c = document.createElement('canvas');
-  c.width = CW;
-  c.height = CH;
+  c.width = CW * res;
+  c.height = CH * res;
   const g = c.getContext('2d');
+  if (res !== 1) g.scale(res, res);
   g.fillStyle = '#000';
   g.fillRect(0, 0, CW, CH);
   const rng = mulberry32(1900 + idx * 17 + (plate === 'r' ? 0 : 5));
@@ -364,6 +368,8 @@ export class PopupBook {
 
   // ---------------------------------------------------------------- paper, printing, the turning leaf
   buildPaper(world) {
+    // NEXT GEN: printed board, lit (next/toybox/popup-book.js). What moves, and when, is the same.
+    if (nextgen()) return (this.nx = new NextBook(this, world, drawPrint));
     this.tex = [0, 1, 2].map((i) => ({ r: drawPrint(i, 'r', world.paths), b: drawPrint(i, 'b', world.paths) }));
     const paper = new THREE.MeshBasicMaterial({ color: 0x0c0818, side: THREE.DoubleSide });
     const plate = (c) => patchPlate(new THREE.MeshBasicMaterial({ color: c, map: this.tex[0].r, side: THREE.DoubleSide, ...ADD }), c === COLORS.red ? M.R : M.B, [2 * W, D]);
@@ -390,6 +396,7 @@ export class PopupBook {
   }
 
   buildLeaf() {
+    if (this.nx) return;
     // In the leaf's own space the page runs out along +x from the hinge; turned round so that is the right page.
     const outer = new THREE.Group();
     outer.position.set(0, PY(0) + 0.3, 0);
@@ -437,10 +444,32 @@ export class PopupBook {
   // A cut-out standing at world (x, z), turned by yaw (its face square to that heading). opts.layers: more copies
   // behind it, each a little smaller; opts.y: its foot, if not the paper; opts.fall: -1 folds it the other way.
   piece(page, shape, mask, x, z, yaw, opts = {}) {
-    const mats = this.race.world.layers.materials(mask);
     const root = new THREE.Group();
     root.position.set(x, opts.y ?? PY(-x), z);
     root.rotation.y = yaw;
+    const layers = opts.layers ?? 1;
+    const parts = this.nx
+      ? this.nx.flaps(shape, mask, layers, { seed: this.nx.seed(x, z), tab: !opts.onRoad, strut: !opts.onRoad, t: opts.onRoad ? 0.8 : undefined })
+      : this.wireCard(shape, mask, layers, opts);
+    const flaps = [];
+    for (let q = 0; q < layers; q++) {
+      const flap = new THREE.Group();
+      flap.add(...[].concat(parts[q]));
+      flap.position.z = -q * (opts.gap ?? 5);
+      flap.scale.setScalar(1 - q * 0.16);
+      flap.position.x = q * (opts.shift ?? 0);
+      root.add(flap);
+      flaps.push(flap);
+    }
+    this.group.add(root);
+    const P = { page, left: x > 0, d: Math.min(1, Math.abs(x) / W), r: Math.abs(x), h: shape.h, root, flaps, fall: opts.fall ?? 1, beat: 1, k: -1 };
+    this.pieces.push(P);
+    return P;
+  }
+
+  // CLASSIC's cut-out: a dark sheet and its line work, for each layer.
+  wireCard(shape, mask, layers, opts) {
+    const mats = this.race.world.layers.materials(mask);
     const pos = [];
     const n = shape.pts.length;
     for (let k = 0; k < n; k++) {
@@ -455,23 +484,11 @@ export class PopupBook {
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     const fg = new THREE.ShapeGeometry(new THREE.Shape(shape.pts.map(([px, py]) => new THREE.Vector2(px, py))));
-    const flaps = [];
-    const layers = opts.layers ?? 1;
-    for (let q = 0; q < layers; q++) {
-      const flap = new THREE.Group();
+    return Array.from({ length: layers }, () => {
       const lines = new THREE.LineSegments(lg, mats.wire);
       lines.renderOrder = 2;
-      flap.add(new THREE.Mesh(fg, card), lines);
-      flap.position.z = -q * (opts.gap ?? 5);
-      flap.scale.setScalar(1 - q * 0.16);
-      flap.position.x = q * (opts.shift ?? 0);
-      root.add(flap);
-      flaps.push(flap);
-    }
-    this.group.add(root);
-    const P = { page, left: x > 0, d: Math.min(1, Math.abs(x) / W), r: Math.abs(x), h: shape.h, root, flaps, fall: opts.fall ?? 1, beat: 1, k: -1 };
-    this.pieces.push(P);
-    return P;
+      return [new THREE.Mesh(fg, card), lines];
+    });
   }
 
   // The same, beside the main road at sample i: `lat` metres across it, facing down the road.
@@ -576,7 +593,7 @@ export class PopupBook {
       const b = m.point(i, hw * 0.75, 0.07, new THREE.Vector3());
       const t = new THREE.Vector3(m.thx[i], 0, m.thz[i]).multiplyScalar(0.7);
       const g = new THREE.BufferGeometry().setFromPoints([a.clone().add(t), b.clone().add(t), a.clone().sub(t), b.clone().sub(t), a.clone().add(t), a.clone().sub(t), b.clone().add(t), b.clone().sub(t)]);
-      P.slot = new THREE.LineSegments(g, world.layers.materials(mask).wire);
+      P.slot = this.nx ? this.nx.slot(mask, a, b, t) : new THREE.LineSegments(g, world.layers.materials(mask).wire);
       this.group.add(P.slot);
       return P;
     };
@@ -647,7 +664,8 @@ export class PopupBook {
       () => (rng() < 0.42 ? S.fern(3.5 + rng() * 3.5) : rng() < 0.45 ? S.vent(3 + rng() * 2.5) : rng() < 0.8 ? S.crag(rng, 3.5 + rng() * 3, 2.5 + rng() * 3) : S.dino(4.5 + rng() * 2.5)),
     ][page];
     // [left page?][world]
-    const T = [0, 1].map(() => ({ [M.R]: new Tuft(), [M.B]: new Tuft() }));
+    const tuft = () => (this.nx ? this.nx.tuft() : new Tuft());
+    const T = [0, 1].map(() => ({ [M.R]: tuft(), [M.B]: tuft() }));
     for (let i = 3; i < m.N; i += 5) {
       // (in runs of one colour, so a stretch of road has a red verge and a blue one, not confetti)
       const run = Math.floor(i / 40);
@@ -675,6 +693,12 @@ export class PopupBook {
   // THE SEA's water: ripples across the road, drawn only on that spread.
   buildWater() {
     const m = this.main;
+    if (this.nx) {
+      this.waterLines = this.nx.water(m, this.water);
+      this.waterMat = null;
+      this.group.add(this.waterLines);
+      return;
+    }
     const pos = [];
     for (const w of this.water) {
       const rows = Math.round((w.n * m.ds) / 2.6);
@@ -719,6 +743,13 @@ export class PopupBook {
     m.point(i0, 0, 0.1, root.position);
     root.rotation.y = Math.atan2(m.thx[i0], m.thz[i0]);
     const flap = new THREE.Group();
+    this.lip.flap = flap;
+    root.add(flap);
+    this.group.add(root);
+    if (this.nx) {
+      this.lipMat = this.nx.lip(flap, w, len);
+      return;
+    }
     const p = [];
     const seg = (x0, y0, z0, x1, y1, z1) => p.push(x0, y0, z0, x1, y1, z1);
     // the sheet, its curled tip, and chevrons pointing up it
@@ -744,9 +775,6 @@ export class PopupBook {
     sheet.rotation.x = Math.PI / 2;
     sheet.position.z = len / 2;
     flap.add(sheet, lines);
-    root.add(flap);
-    this.group.add(root);
-    this.lip.flap = flap;
   }
 
   // The lip is up and this racer is on it: off the page edge and over the gutter.
@@ -907,12 +935,9 @@ export class PopupBook {
     if (this.on) this.apply(this.views[k], pl.mode);
   }
 
-  // Stand everything up (or fold it down) as this view sees it.
-  apply(v, mode) {
-    const R = this.race;
-    const lv = (mask) => R.world.layers.level.get(mask) ?? 1;
-    const turning = v.s < 1;
-    const theta = Math.PI * smoothstep(0, 1, Math.min(1, v.s)) ** 1.25;
+  // CLASSIC's pages: which printing is on each, how much of it this lens shows, and the leaf's swing.
+  printPages(v, turning, theta) {
+    const lv = (mask) => this.race.world.layers.level.get(mask) ?? 1;
     // the printing
     const red = lv(M.R) * 0.55;
     const blue = lv(M.B) * 0.55;
@@ -936,6 +961,15 @@ export class PopupBook {
       const sc = Math.abs(c) < 0.02 ? 0.02 * (c < 0 ? -1 : 1) : c;
       for (const p of this.leafParts) p.scale.y = sc;
     }
+  }
+
+  // Stand everything up (or fold it down) as this view sees it.
+  apply(v, mode) {
+    const R = this.race;
+    const turning = v.s < 1;
+    const theta = Math.PI * smoothstep(0, 1, Math.min(1, v.s)) ** 1.25;
+    if (this.nx) this.nx.apply(v, turning, theta);
+    else this.printPages(v, turning, theta);
     // the book opens: the first spread stands up during the fly-by
     const intro = v.page === 0 && R.state === 'intro' ? R.introT : 99;
     const tanLeaf = theta > HALF_PI ? Math.tan(Math.PI - theta) : Infinity;
@@ -985,6 +1019,7 @@ export class PopupBook {
       for (let q = 0; q < P.flaps.length; q++) P.flaps[q].rotation.x = rot * (1 - q * 0.04);
     }
     this.waterLines.visible = v.page === 1 && v.s > 0.5;
+    if (!this.waterMat) return;
     this.waterMat.color.set(mode === RED ? 0xff5a6a : 0x4ad8ff);
     this.waterMat.opacity = 0.55 + 0.25 * Math.sin(R.t * 2.2);
   }
