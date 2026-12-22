@@ -512,7 +512,12 @@ export class MirrorSet {
     gl.setRenderTarget(p.rt);
     gl.setClearColor(0x000000, 1);
     gl.clear();
+    // (NEXT GEN: the shadows were drawn for this frame already, no need to draw them again for each mirror)
+    const shadows = gl.shadowMap.autoUpdate;
+    if (this.world.layers.next && this.shaded) gl.shadowMap.autoUpdate = false;
+    this.shaded = true;
     gl.render(scene, C);
+    gl.shadowMap.autoUpdate = shadows;
     PASS.value = 0;
     gl.setRenderTarget(prevTarget);
     gl.clippingPlanes = prevClip;

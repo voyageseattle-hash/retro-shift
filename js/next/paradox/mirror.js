@@ -17,7 +17,7 @@ const TAU = Math.PI * 2;
 
 // What each half of the show is made of.
 const SHOW = {
-  red: { lacquer: [0.30, 0.012, 0.016], pad: [0.42, 0.016, 0.03], gilt: [0.95, 0.50, 0.14], jewel: [1, 0.12, 0.05], bulb: [1, 0.40, 0.12] },
+  red: { lacquer: [0.30, 0.012, 0.016], pad: [0.42, 0.016, 0.03], gilt: [0.95, 0.36, 0.13], jewel: [1, 0.12, 0.05], bulb: [1, 0.40, 0.12] },
   blue: { lacquer: [0.010, 0.045, 0.20], pad: [0.012, 0.085, 0.42], gilt: [0.62, 0.74, 0.88], jewel: [0.05, 0.42, 1], bulb: [0.30, 0.66, 1] },
   both: { lacquer: [0.12, 0.02, 0.2], pad: [0.2, 0.03, 0.36], gilt: [0.7, 0.55, 0.9], jewel: [0.6, 0.12, 1], bulb: [0.8, 0.5, 1] },
   all: { lacquer: [0.07, 0.06, 0.09], pad: [0.16, 0.13, 0.2], gilt: [0.75, 0.66, 0.58], jewel: [0.9, 0.8, 1], bulb: [1, 0.9, 0.85] },
@@ -669,6 +669,12 @@ export const house = {
           float brk = 0.0;
           if (lv < 0.999) { if (lv < 0.03 + 0.94 * sl) discard; brk = 1.0 - lv; }
           vec2 uv = vUv.xy / vUv.w;
+          // seen in another mirror (the INFINITY HALL), it shows its own picture again, dimmer: a hall inside the hall
+          float live = uLive;
+          if (uPass > 0.5) {
+            vec2 e = min(uv, 1.0 - uv);
+            live *= step(0.0, vUv.w) * smoothstep(0.0, 0.08, min(e.x, e.y)) * 0.72;
+          }
           if (uWarp != 0.0) {
             float u = vPl.x / uLen - 0.5, v = vPl.y / uH - 0.5, br = 0.75 + 0.25 * sin(uTime * 1.1 + uLen);
             uv.x += uWarp * 0.11 * br * sin(u * 6.2832) * (1.0 - 1.6 * v * v) + 0.012 * sin(vPl.y * 2.4 + uTime * 2.0);
@@ -687,15 +693,15 @@ export const house = {
           vec3 r = reflect(vd, normalize(uN)); r.y = max(r.y, 0.0) + 0.02; r = normalize(r);
           vec3 sky = haze(r) * 0.42 + uTint * 0.01;
           float dust = texture2D(uNoise, vPl * 0.09).r;
-          vec3 refl = texture2D(uTex, uv).rgb * vec3(0.94, 0.95, 0.96);
-          vec3 c = mix(sky, refl, uLive * (1.0 - uPass));
+          vec3 refl = min(texture2D(uTex, uv).rgb, vec3(4.0)) * vec3(0.94, 0.95, 0.96);
+          vec3 c = mix(sky, refl, live);
           c *= 1.0 + bev * 0.35;
           // old silvering: faint cloud, darker toward the foot and the edges
           c *= 0.90 + 0.12 * dust; c *= 1.0 - 0.35 * exp(-min(ex, ey) * 3.0);
           c += uTint * exp(-ey * 5.0) * 0.05 + vec3(0.8, 0.85, 1.0) * crack * 0.9 + uWaveEdge * brk * brk * 1.1;
           // (what's in the glass already has the haze of its own distance: only the sky stand-in takes the glass's)
           float low = exp(-max(vWP.y - uFloorY, 0.0) * 0.012), f = 1.0 - exp(-dist * uHaze * (0.35 + 1.1 * low));
-          c = mix(c, haze(vd), f * (1.0 - uLive * (1.0 - uPass)));
+          c = mix(c, haze(vd), f * (1.0 - live));
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
