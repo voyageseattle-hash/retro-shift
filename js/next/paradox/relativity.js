@@ -868,6 +868,7 @@ let LAMPS = null, KEYS = null;
 const _p = new THREE.Vector3();
 export default {
   skyline: false,
+  air: false,
   lamps: false,
   columns: false,
   road: {

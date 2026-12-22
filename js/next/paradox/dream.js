@@ -597,6 +597,7 @@ const ROAD = `
 
 export default {
   skyline: false,
+  air: false,
   road: { all: ROAD },
   env(env, world) {
     env.floor.material.dispose();

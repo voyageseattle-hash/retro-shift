@@ -461,6 +461,7 @@ const ROAD = `
 
 export default {
   skyline: false,
+  air: false,
   lamps: false,
   road: { all: ROAD },
   roadPars: SHEEN,

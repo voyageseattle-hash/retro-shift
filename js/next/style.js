@@ -3,11 +3,14 @@
 // ghosts and rivals don't care which one you're looking at.
 
 import { storage } from '../core/util.js';
-
-// Courses that have been dressed for NEXT GEN. The rest race in CLASSIC whatever the setting says.
-export const NEXT_COURSES = ['core', 'city', 'mobius', 'mirror', 'dream', 'relativity', 'dyson', 'tesseract'];
+import { DRESS } from './courses.js';
 
 const forced = new URLSearchParams(location.search).get('style'); // ?style=next or ?style=classic, for side-by-sides
+
+// Which courses race in NEXT GEN: the ones dressed for it (js/next/courses.js). The rest race in CLASSIC whatever the setting
+// says, and so do the ones still being built, unless the address asks for them with ?style=next.
+const BUILDING = [];
+export const dressed = (id) => id in DRESS && (forced === 'next' || !BUILDING.includes(id));
 
 export const STYLE = {
   want: forced || storage.get('rs.style', 'classic'),
@@ -16,7 +19,7 @@ export const STYLE = {
 
 // Called before a course is built. Split-screen stays in CLASSIC for now (one lens at a time in the shared materials).
 export function pickStyle(def, { split = false } = {}) {
-  STYLE.on = STYLE.want === 'next' && !split && NEXT_COURSES.includes(def.id);
+  STYLE.on = STYLE.want === 'next' && !split && dressed(def.id);
   return STYLE.on;
 }
 

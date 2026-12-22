@@ -67,6 +67,7 @@ export const NEXT = {
   uHaze: { value: 0.0014 },
   uFloorY: { value: 0 },
   uFlash: { value: 0 },
+  uSpace: { value: 0 }, // 1: over the weather, the air a thin line and the stars out
 };
 export const LENS_TINT = {
   1: new THREE.Vector4(1, 1, 1, 0),
@@ -78,7 +79,7 @@ export const LENS_TINT = {
 // Used by the dome, by the haze (so far things melt into the sky behind them), by the water, and baked for reflections.
 export const SKY_GLSL = `
   uniform sampler2D uNoise;
-  uniform float uTime, uSunW, uMoonW;
+  uniform float uTime, uSunW, uMoonW, uSpace;
   uniform vec3 uSunDir, uMoonDir;
   // the two halves of the sky: 0 on the sun's side, 1 on the moon's
   float skySide(vec3 d){
@@ -89,7 +90,7 @@ export const SKY_GLSL = `
     return clamp(mix(k, step(uSunW, uMoonW), abs(uSunW - uMoonW)), 0.0, 1.0);
   }
   vec3 skyBase(vec3 d){
-    float y = max(d.y, 0.0);
+    float y = min(max(d.y, 0.0) * (1.0 + 2.4 * uSpace), 1.0);
     float k = skySide(d);
     // ember dusk: gold at the horizon, crimson, wine, near black
     vec3 r = mix(vec3(0.86, 0.17, 0.035), vec3(0.50, 0.022, 0.045), smoothstep(0.0, 0.13, y));
@@ -195,6 +196,7 @@ export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', 
           float f = 1.0 - exp(-dist * uHaze * (0.35 + 1.1 * low));
           outgoingLight = mix(outgoingLight, haze(vd / dist), clamp(f, 0.0, 0.97));
         }
+        if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0); // (one bad pixel would black out the frame through the bloom)
         #include <opaque_fragment>`);
     if (FOLD.uFoldOn.value > 0.5) foldNext(sh, mat); // (DREAM FOLD: the city bends)
   };
@@ -244,47 +246,122 @@ const UBER_BODY = `
   vec3 wn = normalize(vWN);
   vec3 grit = texture2D(uNoise, vWP.xz * 0.05 + vWP.y * 0.037).rgb;
   if (kind == 1.0 || kind == 2.0) {
-    // ---- a tower's skin
+    // ---- a tower's skin. The wall is a relief: the glass stands back in it, and the eye's ray is carried on into the
+    // opening, so sills and jambs slide across the panes as you pass, and the rooms behind them slide further still.
     bool red = kind == 1.0;
     vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), wn) + 1e-5);
+    T *= sign(dot(T, dFdx(vWP)) * dFdx(vUv2.x) + dot(T, dFdy(vWP)) * dFdy(vUv2.x) + 1e-9); // (the way u runs)
     vec3 V = normalize(vWP - cameraPosition);
-    vec3 ray = vec3(dot(V, T), V.y, -dot(V, wn));
+    vec3 ray = vec3(dot(V, T), V.y, max(-dot(V, wn), 0.06));
     vec2 size = red ? vec2(1.55, 3.3) : vec2(1.35, 3.0);
     vec2 uv = vUv2 / size;
-    vec2 id = floor(uv);
-    float far = smoothstep(0.35, 1.1, max(fwidth(uv.x), fwidth(uv.y)));
-    float win = red ? pulse(uv.x - 0.19, 0.62) * pulse(uv.y - 0.20, 0.62) * (1.0 - pulse(uv.y - 0.60, 0.03)) : pulse(uv.x - 0.035, 0.93) * pulse(uv.y - 0.26, 0.70);
+    vec2 id = floor(uv), lc = uv - id;
+    vec2 fw = fwidth(uv);
+    float far = smoothstep(0.35, 1.1, max(fw.x, fw.y));
+    vec2 w0 = red ? vec2(0.19, 0.20) : vec2(0.035, 0.26), w1 = red ? vec2(0.81, 0.82) : vec2(0.965, 0.96);
+    float mouth = pulse(uv.x - w0.x, w1.x - w0.x) * pulse(uv.y - w0.y, w1.y - w0.y);
+    float deep = (red ? 0.62 : 0.30) * (1.0 - far);
+    vec2 gl = lc + ray.xy / ray.z * deep / size; // where the ray meets the glass
+    vec2 e0 = smoothstep(w0 - fw, w0 + fw, gl), e1 = 1.0 - smoothstep(w1 - fw, w1 + fw, gl);
+    float pane = mix(mouth, mouth * e0.x * e0.y * e1.x * e1.y, 1.0 - far);
+    float reveal = mouth - pane; // the ray stopped on a jamb, the sill or the lintel
+    vec2 out2 = max(w0 - gl, gl - w1); // which of them
+    vec3 jambN = out2.x * size.x > out2.y * size.y ? T * (gl.x < w0.x ? 1.0 : -1.0) : vec3(0.0, gl.y < w0.y ? 1.0 : -1.0, 0.0);
+    float bars = red ? 1.0 - (1.0 - far) * max(pulse(gl.y - 0.60, 0.035), pulse(gl.x - 0.485, 0.03)) : 1.0;
+    float win = pane * bars;
     float r1 = h21(id + vSd.x * 17.0), r2 = h21(id.yx + vSd.x * 31.0 + 7.0);
     // whole floors tend to be lit together
     float floorOn = h21(vec2(id.y, vSd.x * 13.0));
     float on = step(red ? 0.60 : 0.56, r1 * 0.55 + floorOn * 0.45);
     vec3 lamp = red ? mix(vec3(1.0, 0.40, 0.10), vec3(1.0, 0.07, 0.05), step(0.72, r2)) : mix(vec3(0.22, 0.62, 1.0), vec3(0.03, 0.26, 1.0), step(0.5, r2));
-    vec3 inside = room(uv, size, ray, r1, lamp) * on * (0.45 + r2 * 1.1);
+    vec3 inside = room(gl, size, ray, r1, lamp);
+    // blinds, drawn to a different height in each window
+    float drawn = step(0.62, h21(id * 1.7 + 3.0)) * step(1.0 - h21(id + 11.0) * 0.8, (gl.y - w0.y) / (w1.y - w0.y));
+    inside = mix(inside, lamp * (0.10 + 0.34 * pulse(gl.y * size.y * 7.0, 0.62)), drawn);
+    inside *= on * (0.45 + r2 * 1.1);
     vec3 avg = lamp * on * 0.42;
     vec3 glow = mix(inside, avg, far) * win;
     vec3 glass = red ? vec3(0.045, 0.010, 0.012) : vec3(0.010, 0.030, 0.060);
-    diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.4 * grit.r), glass, win);
-    nRough = mix(nRough, red ? 0.16 : 0.07, win);
+    // the skin itself: brushed up and down, a sheet at a time, dulled in streaks by the weather
+    float brush = texture2D(uNoise, vec2(vUv2.x * 1.9, vUv2.y * 0.05 + vSd.x)).g;
+    float rain = texture2D(uNoise, vec2(vUv2.x * 0.11, vUv2.y * 0.008 + vSd.x)).r;
+    vec3 skin = diffuseColor.rgb * (0.62 + 0.5 * grit.r + 0.35 * (brush - 0.5)) * (0.55 + 0.9 * rain);
+    nRough = clamp(nRough + (brush - 0.5) * 0.22 + (0.5 - rain) * 0.35, 0.12, 0.9);
+    // a polished metal surround round each opening
+    vec2 rim = min(lc - w0, w1 - lc) * size; // metres in from the opening's edge
+    float trimW = (1.0 - mouth) * (1.0 - smoothstep(0.07, 0.10, max(-rim.x, -rim.y))) * (1.0 - far);
+    vec3 metal = red ? vec3(0.62, 0.23, 0.08) : vec3(0.50, 0.62, 0.74);
+    skin = mix(skin, metal * (0.75 + 0.5 * brush), trimW);
+    nRough = mix(nRough, 0.20 + 0.16 * brush, trimW);
+    nMetal = mix(nMetal, 1.0, trimW);
+    if (red) {
+      // cast panels under the sills, each with a raised diamond
+      vec2 sp = vec2(lc.x - 0.5, (lc.y - 0.09) * 2.1) * size.x;
+      float dia = abs(sp.x) * 0.8 + abs(sp.y);
+      float ridge = smoothstep(0.06, 0.0, abs(dia - 0.26)) * (1.0 - far) * step(lc.y, 0.18);
+      skin = mix(skin, metal * 0.9, ridge * 0.8);
+      nMetal = mix(nMetal, 1.0, ridge);
+      nRough = mix(nRough, 0.24, ridge);
+    } else if (vSd.x > 0.42) {
+      // some of the glass towers wear a diagonal steel net, standing clear of the glass
+      vec2 dq = vec2(vUv2.x / 5.4, vUv2.y / 9.0);
+      float dw = 0.035 + 0.02 * far;
+      float net = max(pulse(dq.x + dq.y + dw * 0.5, dw), pulse(dq.x - dq.y + dw * 0.5, dw));
+      win *= 1.0 - net;
+      pane *= 1.0 - net;
+      reveal *= 1.0 - net;
+      glow *= 1.0 - net;
+      skin = mix(skin, metal * (0.7 + 0.6 * brush), net);
+      nRough = mix(nRough, 0.22, net);
+      nMetal = mix(nMetal, 1.0, net);
+    }
+    // the reveals take light from the room and lie in shade otherwise
+    vec3 jamb = skin * 0.45;
+    diffuseColor.rgb = mix(skin, jamb, reveal);
+    nEmis += lamp * on * reveal * (0.10 + 0.22 * r2);
+    nBump += (viewMatrix * vec4(jambN - wn * 0.6, 0.0)).xyz * reveal * (1.0 - far);
+    diffuseColor.rgb = mix(diffuseColor.rgb, glass, win);
+    nRough = mix(nRough, (red ? 0.10 : 0.05) + 0.10 * drawn, win);
     nMetal = mix(nMetal, red ? 0.35 : 0.65, win);
-    nEmis += glow * (red ? 1.15 : 1.0);
+    nEmis += glow * (red ? 1.2 : 1.05);
     // the fins (red) and slab edges (blue) stand proud of the glass
-    float fx = fract(uv.x) - 0.5;
-    if (red) nBump += (viewMatrix * vec4(T, 0.0)).xyz * (1.0 - win) * sign(fx) * 0.55 * (1.0 - far);
-    else nBump += vec3(viewMatrix[1].xyz) * (1.0 - win) * 0.35 * (1.0 - far);
+    float fx = lc.x - 0.5;
+    if (red) nBump += (viewMatrix * vec4(T, 0.0)).xyz * (1.0 - mouth) * sign(fx) * 0.45 * (1.0 - far);
+    else nBump += vec3(viewMatrix[1].xyz) * (1.0 - mouth) * 0.35 * (1.0 - far);
     // panes catch the sky a little differently from each other
-    nBump += (r1 - 0.5) * 0.035 * win * (1.0 - far) * (viewMatrix * vec4(T, 0.0)).xyz;
+    nBump += (r1 - 0.5) * 0.045 * win * (1.0 - far) * (viewMatrix * vec4(T, 0.0)).xyz;
     // grime and shade toward the street
     float foot = smoothstep(0.0, 26.0, vUv2.y);
     diffuseColor.rgb *= 0.45 + 0.55 * foot;
+    // light spilled on the wall: down from the lit cornice (vSd.y: how high it is), up from the street
+    float below = max(vSd.y - vUv2.y, 0.0);
+    vec3 wash = red ? vec3(1.0, 0.13, 0.035) : vec3(0.05, 0.40, 1.0);
+    nEmis += wash * (exp(-below * 0.42) * (red ? 0.36 : 0.52) + exp(-vUv2.y * 0.10) * 0.10) * (0.25 + 0.75 * (1.0 - win)) * (0.6 + 0.8 * brush);
   } else if (kind == 3.0) {
-    // ---- lacquered panels: seams, a slight change of sheen from one to the next
+    // ---- metal panels: seams, bolts, brushed grain, the paint worn to bright metal along the edges
     vec2 uv = vUv2 / vec2(2.4, 1.6);
     vec2 id = floor(uv);
     float far = smoothstep(0.3, 1.0, max(fwidth(uv.x), fwidth(uv.y)));
+    float near2 = 1.0 - smoothstep(0.02, 0.09, max(fwidth(vUv2.x), fwidth(vUv2.y))); // close enough for the small things
     float seam = 1.0 - pulse(uv.x - 0.015, 0.97) * pulse(uv.y - 0.02, 0.96);
     float r = h21(id + vSd.x);
-    diffuseColor.rgb *= mix(1.0, 0.25, seam * (1.0 - far)) * (0.9 + 0.2 * r);
-    nRough = clamp(nRough + (r - 0.5) * 0.12 + seam * 0.4 * (1.0 - far) + (grit.r - 0.5) * 0.12, 0.04, 1.0);
+    vec2 q = (0.5 - abs(fract(uv) - 0.5)) * vec2(2.4, 1.6); // metres in from the panel's edges
+    float edge = min(q.x, q.y);
+    float brush = texture2D(uNoise, vec2(vUv2.x * 0.06 + r, vUv2.y * 2.3)).g;
+    vec4 blot = texture2D(uNoise, vUv2 * 0.19 + vSd.x);
+    float worn = smoothstep(0.56, 0.66, blot.r + 0.16 * exp(-edge * 7.0) + 0.05 * (brush - 0.5)) * (1.0 - far);
+    diffuseColor.rgb *= mix(1.0, 0.22, seam * (1.0 - far)) * (0.82 + 0.36 * r) * (0.90 + 0.2 * brush);
+    vec3 bare = mix(vec3(0.45, 0.44, 0.46), diffuseColor.rgb * 3.0, 0.45);
+    diffuseColor.rgb = mix(diffuseColor.rgb, bare, worn * 0.75);
+    nMetal = mix(nMetal, 1.0, worn);
+    nRough = clamp(nRough + (r - 0.5) * 0.12 + (brush - 0.5) * 0.18 - worn * 0.10 + seam * 0.4 * (1.0 - far) + (grit.r - 0.5) * 0.12, 0.06, 1.0);
+    // bolts in the corners and along the long sides
+    vec2 bq = vec2(mod(vUv2.x, 0.6) - 0.3, q.y - 0.12);
+    float bd = length(bq);
+    float bolt = smoothstep(0.045, 0.03, bd) * near2;
+    diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.5 * smoothstep(0.075, 0.045, bd) * near2), bare, bolt);
+    nBump += (viewMatrix * vec4(0.0, (bq.y / 0.045) * bolt * 0.5, 0.0, 0.0)).xyz;
+    nBump += (viewMatrix * vec4(blot.b - 0.5, 0.0, blot.a - 0.5, 0.0)).xyz * 0.10 * (1.0 - far);
   } else if (kind == 4.0) {
     // ---- hazard chevrons, lit
     float s = pulse((vUv2.x + abs(vUv2.y - vSd.y * 0.5)) / 2.0, 0.5);
@@ -298,6 +375,13 @@ const UBER_BODY = `
     nRough = 0.72 + 0.2 * n;
     vec2 uv = vUv2 / vec2(4.0, 3.0);
     diffuseColor.rgb *= 1.0 - 0.5 * (1.0 - pulse(uv.x - 0.01, 0.98) * pulse(uv.y - 0.01, 0.98));
+    // the board marks it was poured against, tie holes, pores
+    float board = texture2D(uNoise, vec2(vUv2.x * 0.03, floor(vUv2.y / 0.3) * 0.37)).r;
+    vec2 th = (abs(fract(uv * 2.0) - 0.5) - 0.25) * vec2(2.0, 1.5);
+    float hole = smoothstep(0.07, 0.05, length(th)) * (1.0 - smoothstep(0.02, 0.09, fwidth(vUv2.x)));
+    vec4 pore = texture2D(uNoise, vUv2 * 0.7);
+    diffuseColor.rgb *= (0.8 + 0.4 * board) * (1.0 - 0.7 * hole) * (0.85 + 0.3 * pore.g);
+    nBump += (viewMatrix * vec4(pore.b - 0.5, 0.0, pore.a - 0.5, 0.0)).xyz * 0.35;
   } else if (kind == 6.0) {
     // ---- frosted glass with light inside it
     vec3 V = normalize(cameraPosition - vWP);
@@ -312,7 +396,10 @@ const UBER_BODY = `
     nEmis += vColor.rgb * vM.z * (0.22 + 0.95 * sl);
     diffuseColor.rgb = vec3(0.02); nRough = 0.12;
   } else {
-    nRough = clamp(nRough + (grit.r - 0.5) * 0.15, 0.04, 1.0);
+    // ---- bare metal and paint: a brushed grain along the piece
+    float brush = texture2D(uNoise, vec2(vUv2.x * 1.7, vUv2.y * 0.05)).g;
+    diffuseColor.rgb *= 0.86 + 0.28 * brush;
+    nRough = clamp(nRough + (grit.r - 0.5) * 0.15 + (brush - 0.5) * 0.22 * nMetal, 0.05, 1.0);
   }
   if (kind != 7.0) nEmis += vColor.rgb * vM.z;`;
 

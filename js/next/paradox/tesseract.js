@@ -590,6 +590,7 @@ const RED = 'vec3(1.0, 0.07, 0.05)', BLUE = 'vec3(0.03, 0.34, 1.0)', VIO = 'vec3
 
 export default {
   skyline: false,
+  air: false,
   lamps: false,
   roadPars: `${PAVE}\n`,
   road: {
