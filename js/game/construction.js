@@ -12,6 +12,7 @@ import { M, BLUE } from '../world/shift.js';
 import { findSites } from '../world/sites.js';
 import { boardTexture } from '../world/signs.js';
 import { mulberry32 } from '../core/util.js';
+import { nextCone, nextBarrier, nextDigger, nextCrane, nextSpoil, nextWorksGantry, poseCable } from '../next/works.js';
 
 const _v = new THREE.Vector3();
 const _d = new THREE.Vector3();
@@ -286,6 +287,8 @@ export class Construction {
     const hw = W.halfWidth;
     const R = W.layers.materials(M.R);
     const B = W.layers.materials(M.B);
+    // (NEXT GEN: the same pieces as solid plant, js/next/works.js)
+    const L = W.layers.next ? W.layers : null;
     const add = (root, s, lat, yaw = 0, ob = null) => {
       this.group.add(root);
       const piece = { root, s, lat, yaw, ob };
@@ -298,18 +301,18 @@ export class Construction {
       return piece;
     };
     // cones: a taper in from each edge, red (the right lane's closure), and a few down the right lane's inner edge
-    for (let k = 0; k < 5; k++) add(cone(R), 4 + k * 2.2, hw * (0.92 - k * 0.15)).cone = true;
-    for (let k = 0; k < 4; k++) add(cone(R), 18 + k * 7, hw * 0.3).cone = true;
+    for (let k = 0; k < 5; k++) add(L ? nextCone(L, M.R) : cone(R), 4 + k * 2.2, hw * (0.92 - k * 0.15)).cone = true;
+    for (let k = 0; k < 4; k++) add(L ? nextCone(L, M.R) : cone(R), 18 + k * 7, hw * 0.3).cone = true;
     // blue barriers: two across the left lane, then a line down its inner edge
     const bar = { w: 0.95, len: 0.42, h: 0.95, mask: M.B };
-    add(barrier(B), 13, -hw * 0.76, Math.PI / 2, { ...bar });
-    add(barrier(B), 13, -hw * 0.5, Math.PI / 2, { ...bar });
-    for (let k = 0; k < 6; k++) add(barrier(B), 17 + k * 4.2, -hw * 0.3, 0, { w: 0.42, len: 0.95, h: 0.95, mask: M.B });
+    add(L ? nextBarrier(L, M.B) : barrier(B), 13, -hw * 0.76, Math.PI / 2, { ...bar });
+    add(L ? nextBarrier(L, M.B) : barrier(B), 13, -hw * 0.5, Math.PI / 2, { ...bar });
+    for (let k = 0; k < 6; k++) add(L ? nextBarrier(L, M.B) : barrier(B), 17 + k * 4.2, -hw * 0.3, 0, { w: 0.42, len: 0.95, h: 0.95, mask: M.B });
     // the digger, in the right lane, its tracks along the road
-    this.digger = add(digger(R), 30, hw * 0.62, 0, { w: 1.6, len: 2.3, h: 2.6, mask: M.R });
-    add(spoil(R), 40, hw * 0.6, 0.6, { w: 1.3, len: 1.3, h: 1.6, mask: M.R });
+    this.digger = add(L ? nextDigger(L, M.R) : digger(R), 30, hw * 0.62, 0, { w: 1.6, len: 2.3, h: 2.6, mask: M.R });
+    add(L ? nextSpoil(L, M.R) : spoil(R), 40, hw * 0.6, 0.6, { w: 1.3, len: 1.3, h: 1.6, mask: M.R });
     // the crane, off the left edge, its jib across the road and its crate swinging through the middle
-    this.crane = add(crane(B, 17, hw + 4 + hw * 0.75, hw + 4), 27, -hw - 4, 0, { w: 1.1, len: 1.1, h: 2.4, mask: M.B, sweep: 0.42 });
+    this.crane = add(L ? nextCrane(L, M.B, 17, hw + 4 + hw * 0.75, hw + 4) : crane(B, 17, hw + 4 + hw * 0.75, hw + 4), 27, -hw - 4, 0, { w: 1.1, len: 1.1, h: 2.4, mask: M.B, sweep: 0.42 });
     // the sign: a board on its own gantry, pink like the course's neutral boards
     const mat = new THREE.MeshBasicMaterial({ map: boardTexture('ROAD WORKS AHEAD', 'RED OPENS LEFT · BLUE OPENS RIGHT', 0xff4fd8, 0), transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const sign = new THREE.Group();
@@ -321,7 +324,7 @@ export class Construction {
     board.rotation.y = Math.PI;
     board.renderOrder = 10;
     const top = lift + H * 0.15;
-    const posts = seg([-hw - 0.5, 0, 0, -hw - 0.5, top, 0, hw + 0.5, 0, 0, hw + 0.5, top, 0, -hw - 0.5, top, 0, hw + 0.5, top, 0], new THREE.LineBasicMaterial({ color: 0xff4fd8, ...ADD }));
+    const posts = L ? nextWorksGantry(L, hw, { W: Wd, H, lift }) : seg([-hw - 0.5, 0, 0, -hw - 0.5, top, 0, hw + 0.5, 0, 0, hw + 0.5, top, 0, -hw - 0.5, top, 0, hw + 0.5, top, 0], new THREE.LineBasicMaterial({ color: 0xff4fd8, ...ADD }));
     sign.add(board, posts);
     this.sign = add(sign, -SIGN_BACK, 0);
   }
@@ -424,12 +427,16 @@ export class Construction {
     const cy = U.height - 0.35 - Math.cos(swing) * L;
     U.crate.position.set(cx, cy, tz);
     U.crate.rotation.z = -swing;
-    const P = U.cable.geometry.getAttribute('position');
+    const P = U.cable.geometry?.getAttribute('position');
     for (const [k, dz] of [[0, -0.35], [1, 0.35]]) {
+      if (!P) {
+        poseCable(U.cable, k, tx, U.height - 0.6, tz + dz, cx, cy + 2.4, tz + dz);
+        continue;
+      }
       P.setXYZ(k * 2, tx, U.height - 0.6, tz + dz);
       P.setXYZ(k * 2 + 1, cx, cy + 2.4, tz + dz);
     }
-    P.needsUpdate = true;
+    if (P) P.needsUpdate = true;
     // and the crate's block record follows it (the crane sits at lat -hw-4, its +x is the road's +lat)
     if (C.ob) C.ob.lat = C.lat + cx;
   }

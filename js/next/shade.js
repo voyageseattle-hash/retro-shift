@@ -402,7 +402,9 @@ const UBER_BODY = `
   }
   if (kind != 7.0) nEmis += vColor.rgb * vM.z;`;
 
+// The low sun square on a glossy face would burn a hole in the frame, so its shine is held to a level. (patchNext's specK)
+export const SHINE = '1.0; reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.4))';
 export function uberMaterial(per, neutral) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 });
-  return patchNext(m, { per, key: 'uber', vertPars: UBER_VPARS, vert: 'vM = aM; vUv2 = aU.xy; vSd = aU.zw;', pars: UBER_PARS, body: UBER_BODY, neutral });
+  return patchNext(m, { per, key: 'uber', specK: SHINE, vertPars: UBER_VPARS, vert: 'vM = aM; vUv2 = aU.xy; vSd = aU.zw;', pars: UBER_PARS, body: UBER_BODY, neutral });
 }

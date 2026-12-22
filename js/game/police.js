@@ -10,6 +10,8 @@ import * as THREE from '../../vendor/three.js';
 import { M, BOTH, COLORS, solidIn } from '../world/shift.js';
 import { Kit, Fleet, TAG, trap, placeOnPath, hitRacer, scratchOf, nearPlayer, lines, tmpV as _v } from './hazards.js';
 import { Telegraph } from './hazards.js';
+import { nextgen } from '../next/style.js';
+import { ChaseCars, Mark, tracer, sight } from '../next/police.js';
 
 const _d = new THREE.Vector3();
 const _c = new THREE.Color();
@@ -138,7 +140,8 @@ export class Police {
     this.getaway = this.cars[0];
     this.cruisers = this.cars.slice(1);
     this.fleet = new Fleet(segs, tris, glows);
-    this.group.add(this.fleet.group);
+    this.next = nextgen() ? new ChaseCars(race.world, this.group, this.cars.length) : null; // (NEXT GEN's cars)
+    if (!this.next) this.group.add(this.fleet.group);
     this.scratch = {};
     this.prevD = -1;
     this.stats = { shot: 0, near: 0, ram: 0, rear: 0, runs: 0 }; // (playtests read these)
@@ -517,6 +520,12 @@ export class Police {
 
   // A beam from a to b for a moment: a hot core and a wider glow.
   bolt(a, b, color, life) {
+    if (this.next) {
+      const core = tracer(a, b, color);
+      this.group.add(core);
+      this.bolts.push({ core, glow: core, t: life });
+      return;
+    }
     const core = lines([a.x, a.y, a.z, b.x, b.y, b.z], 0xffffff);
     const glow = lines([a.x + 0.3, a.y, a.z - 0.3, b.x + 0.3, b.y, b.z - 0.3, a.x - 0.3, a.y, a.z + 0.3, b.x - 0.3, b.y, b.z + 0.3], color, 0.6);
     this.group.add(core, glow);
@@ -579,10 +588,13 @@ export class Police {
       s.beam.visible = lock && s.seen;
       if (lock) {
         const f = s.t / SHOT.warn;
-        const P = s.beam.geometry.getAttribute('position');
-        P.setXYZ(0, c.pos.x, c.pos.y + 1.6, c.pos.z);
-        P.setXYZ(1, s.x, s.y + 0.3, s.z);
-        P.needsUpdate = true;
+        if (this.next) s.beam.userData.aim(c.pos.x, c.pos.y + 1.6, c.pos.z, s.x, s.y + 0.3, s.z);
+        else {
+          const P = s.beam.geometry.getAttribute('position');
+          P.setXYZ(0, c.pos.x, c.pos.y + 1.6, c.pos.z);
+          P.setXYZ(1, s.x, s.y + 0.3, s.z);
+          P.needsUpdate = true;
+        }
         s.beam.material.opacity = (0.1 + 0.5 * f * f) * (Math.random() < 0.2 ? 0.5 : 1);
       }
       if (!s.hit && s.t >= SHOT.warn) {
@@ -608,9 +620,9 @@ export class Police {
     at.z += (Math.random() - 0.5) * 3;
     const g = R.world.ground(at.x, r.pos.y + 4, at.z, {}, BOTH);
     const y = g.onRoad ? g.y : r.pos.y;
-    const tele = new Telegraph(SHOT.color, 0xffd0e0, 0xff6a8a, SHOT.radius);
+    const tele = new (this.next ? Mark : Telegraph)(SHOT.color, 0xffd0e0, 0xff6a8a, SHOT.radius);
     tele.fx.position.set(at.x, y + 0.12, at.z);
-    const beam = lines([0, 0, 0, 0, 0, 0], SHOT.color, 0);
+    const beam = this.next ? sight(SHOT.color) : lines([0, 0, 0, 0, 0, 0], SHOT.color, 0);
     this.group.add(tele.fx, beam);
     this.strikes.push({ x: at.x, y, z: at.z, t: 0, tele, beam, from: c, hit: false, seen: true });
     if (nearPlayer(R, at, 200)) R.app.audio.play('gun', 0.5 * this.vol(c.pos));
@@ -679,6 +691,7 @@ export class Police {
     const beat = Math.floor(this.t * 9);
     const eye = viewer?.pos;
     for (const s of this.strikes) s.seen = seen;
+    if (this.next) this.next.draw(this.cars, seen, beat);
     F.begin();
     for (const c of this.cars) {
       if (c.alpha <= 0.01) continue;
