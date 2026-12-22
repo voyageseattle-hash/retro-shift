@@ -564,7 +564,7 @@ function tile(rig, pl, K, D, faces, prints) {
       const ox = DX[s], oz = DZ[s], tx = DZ[s], tz = DX[s], gap = HW + 2.4;
       for (const [s0, s1] of used.has(s) ? [[-h, -gap], [gap, h]] : [[-h, h]]) {
         const F = (t) => ({ p: [ox * h + tx * t, y0, oz * h + tz * t], s: [-ox, 0, -oz], t: [0, 1, 0] });
-        const chrome = [PAINT.chrome, 0.13, 1, 0, T.METAL, k * 0.1];
+        const chrome = [PAINT.chrome, 0.27, 1, 0, T.METAL, k * 0.1];
         G.sweep([F(s0), F(s1)], [[0, -0.7], [0, 0.95], [0.28, 1.3], [0.85, 1.3], [1.9, 0.05], [1.9, -0.7]], { base: chrome });
         if (!used.has(s)) continue;
         const e = s0 < 0 ? s1 : s0;
@@ -610,7 +610,7 @@ function arrowGeo(dir) {
       out.push(...a, ...b, ...c, ...a, ...c, ...d);
     }
   };
-  for (let k = -1; k <= 1; k++) chev((u, v) => [fx * (k * 14 + u) - fz * v, 0.22, fz * (k * 14 + u) + fx * v], 6, 5);
+  for (let k = -1; k <= 1; k++) chev((u, v) => [fx * (k * 14 + u) - fz * v, 0.22, fz * (k * 14 + u) + fx * v], 6, 2.6);
   for (const e of [-24, 24]) chev((u, v) => [fx * 43 - fz * (e + v * 0.55), 6.5 + u * 0.9, fz * 43 + fx * (e + v * 0.55)], 2.6, 2.2);
   const g = (ARROWS[dir] = new THREE.BufferGeometry());
   g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
@@ -670,7 +670,7 @@ function animate(rig, t) {
   const solved = B.done >= rig.puzzle.steps.length && !B.moving;
   rig.solvedGlow.value = solved ? 0.55 + 0.2 * Math.sin(t * 2) : 0.0;
   const A = NEXT.uLensB.value; // (the lens the ring brings)
-  if (A.w > 0) _c.setRGB(A.x, A.y, A.z).lerp(_w, 0.12);
+  if (A.w > 0) _c.setRGB(A.x * A.x, A.y * A.y, A.z * A.z).lerp(_w, 0.06);
   else _c.copy(WARM);
   rig._arrow.color.copy(_c).multiplyScalar(2.1);
   rig._arrowDim.color.copy(_c).multiplyScalar(0.55);
