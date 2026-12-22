@@ -27,6 +27,7 @@ import { TOY_YELLOW } from './toybox.js';
 import { dominoArt } from './domino-art.js';
 import { chainEnd } from '../game/chain.js';
 import { clamp, lerp } from '../core/util.js';
+import { nextBatches, nextCar, NextCrane } from '../next/toybox/domino-live.js';
 
 const H = 7.6; // a domino: height, width, thickness
 const W = 5;
@@ -55,7 +56,7 @@ const ORDER = [['C0', 80], ['A', 74], ['C1', 48], ['book', 0], ['C2', 58], ['B',
 const CRANE = { rise0: 72, riseV: 62, hold: 23, fallV: 74, every: 58, times: 12 };
 
 // the toy cars: a deck and a ramp beside the grid ([x, z]: the top of the ramp, its foot, where a car meets the road)
-const GARAGE = { top: [64, -74], foot: [49, -68], enter: [11, -52], deckY: 6, slot: 9, cars: 5, every: 39, v: 38 };
+export const GARAGE = { top: [64, -74], foot: [49, -68], enter: [11, -52], deckY: 6, slot: 9, cars: 5, every: 39, v: 38 };
 const PLANK = 7.2; // between the planks (they're H long, so they overlap a little when they're down)
 
 const _a = new THREE.Vector3();
@@ -65,7 +66,7 @@ const _c = new THREE.Color();
 const byLabel = (world, name) => world.paths.find((p) => p.def?.dominoes?.name === name);
 
 // where a lane is at `s` metres along it
-function laneAt(path, s) {
+export function laneAt(path, s) {
   const x = clamp(s / path.ds, 0, path.N - 1.001);
   const i = Math.floor(x);
   const t = x - i;
@@ -222,8 +223,8 @@ export function dominoDecor(world, L) {
   dominoArt(world, L);
 }
 
-const CRANE_H = 30;
-function craneSpot(world, path) {
+export const CRANE_H = 30;
+export function craneSpot(world, path) {
   const f = laneAt(path, path.length * (path.def.dominoes.u1 + 0.02));
   const side = path.side || 1; // (the inside of the rug)
   return { x: f.x - f.fz * side * (path.halfW + 11), y: world.floorY + 0.05, z: f.z + f.fx * side * (path.halfW + 11) };
@@ -290,6 +291,7 @@ const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [
 // Draw domino d leaning `ang` the way `dir` (+1 forward along its run, -1 back).
 function write(d, ang, dir) {
   const B = d.batch;
+  if (B.next) return B.write(d, ang, dir); // (NEXT GEN: js/next/toybox/domino-live.js)
   const cs = Math.cos(ang);
   const sn = Math.sin(ang);
   // it presses into the road as it lands, so a fallen one is a tile you drive over, not a step
@@ -498,10 +500,11 @@ export class Dominoes {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 2 * 3), 3));
       this.crane.geo = g;
+      if (world.layers.next) this.crane.next = new NextCrane(world);
       const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: TOY_YELLOW, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
       o.frustumCulled = false;
       o.renderOrder = 2;
-      world.group.add(o);
+      if (!this.crane.next) world.group.add(o);
       const last = B.list[B.list.length - 1];
       this.crane.rest = new THREE.Vector3(last.x, last.y + H + 9, last.z);
       this.crane.tip.copy(this.crane.rest);
@@ -513,7 +516,7 @@ export class Dominoes {
       if (!groups.has(d.mask)) groups.set(d.mask, []);
       groups.get(d.mask).push(d);
     }
-    this.batches = [...groups].map(([mask, list]) => new Batch(world, mask, list));
+    this.batches = world.layers.next ? nextBatches(world, this.all) : [...groups].map(([mask, list]) => new Batch(world, mask, list));
     this.update(null, 0);
   }
 
@@ -687,12 +690,15 @@ export class Dominoes {
     this.cars = [];
     for (let k = 0; k < G.cars; k++) {
       const mask = k % 2 ? M.B : M.R;
-      const mats = world.layers.materials(mask);
       const root = new THREE.Group();
       root.rotation.order = 'YXZ';
-      const wire = new THREE.LineSegments(geo, mats.wire);
-      wire.renderOrder = 2;
-      root.add(wire, new THREE.Mesh(body, mats.fill), new THREE.Mesh(cab, mats.fill));
+      if (world.layers.next) root.add(nextCar(world, mask, k));
+      else {
+        const mats = world.layers.materials(mask);
+        const wire = new THREE.LineSegments(geo, mats.wire);
+        wire.renderOrder = 2;
+        root.add(wire, new THREE.Mesh(body, mats.fill), new THREE.Mesh(cab, mats.fill));
+      }
       world.group.add(root);
       // its way to the road: along the deck to the top of the ramp, down it, across the rug
       const way = [[G.top[0] + ux * G.slot * k, rugY + G.deckY, G.top[1] + uz * G.slot * k], [G.top[0], rugY + G.deckY, G.top[1]], [G.foot[0], rugY, G.foot[1]], [G.enter[0], main.py[f.i], G.enter[1]]];
@@ -879,6 +885,7 @@ export class Dominoes {
     }
     C.tip.lerp(target || C.rest, 1 - Math.exp(-(target ? 9 : 2) * dt));
     const top = C.y + CRANE_H + 2.4;
+    if (C.next) return C.next.aim(C, top);
     const P = C.geo.attributes.position.array;
     const dx = C.tip.x - C.x;
     const dz = C.tip.z - C.z;
