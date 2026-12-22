@@ -4,24 +4,49 @@
 
 import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
-import { bulk } from '../parts.js';
-import { ToyGeo, T, PAINT, WORLD } from './kit.js';
+import { ToyGeo, T, PAINT } from './kit.js';
+
+const STRIDE = 17, UV = 13; // (a vertex's length, and where it keeps its texture coordinates: next/geo.js)
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const TAU = Math.PI * 2;
 const A = M.ALL;
-export const TOY = [PAINT.yellow, [0.05, 0.42, 0.24], [0.80, 0.20, 0.025], [0.03, 0.34, 0.44], [0.66, 0.085, 0.30], [0.24, 0.07, 0.52]];
+export const TOY = [PAINT.yellow, [0.05, 0.42, 0.24], [0.80, 0.20, 0.025], [0.20, 0.44, 0.03], [0.66, 0.085, 0.30], [0.24, 0.07, 0.52]];
 export const toy = (k) => TOY[((Math.floor(k) % 6) + 6) % 6];
 export const SEC = 25.2; // metres a piece of track (road.js lays 252 m to a whole number of joints, so the colours close up)
 export const arr = (p) => [p.x, p.y, p.z];
 
+// Turned on a lathe, the grain running along the axis (ToyGeo.lathe lays it round the piece).
+export function turned(G, p, prof, o) {
+  const from = G.n;
+  G.lathe(p, prof, o);
+  turn(G, from);
+}
+export function stave(G, ...a) { // a bar of wood, likewise
+  const from = G.n;
+  G.beam(...a);
+  turn(G, from);
+}
+function turn(G, from) {
+  for (let i = from; i < G.n; i++) { const k = i * STRIDE + UV, u = G.a[k]; G.a[k] = G.a[k + 1]; G.a[k + 1] = u; }
+}
+// A ball of glass: the swirl drawn over it closes up behind, and twists on its way from pole to pole.
+export function glass(G, r, n) {
+  const m = n >> 1;
+  const at = (i, j) => { const a = (i / n) * TAU, b = (j / m) * Math.PI; return [Math.sin(b) * Math.cos(a), -Math.cos(b), Math.sin(b) * Math.sin(a)]; };
+  const uv = (i, j) => [(i / n + (j / m) * 0.45) * (1 / 0.21), (j / m) * 2.4];
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const q = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]], N = q.map((e) => at(...e));
+    G.quad(...N.map((e) => e.map((x) => x * r)), N, q.map((e) => uv(...e)));
+  }
+}
 // A turned post: foot, waist, beads under the top.
 export function post(G, x, y0, y1, z, r = 0.9, seed = 0, n = 10) {
   const h = y1 - y0;
   if (h < 1) return;
   G.mat(PAINT.wood, 0.24, 0, 0, T.WOOD, seed);
   const p = h < 7 ? [[r, 0], [r, h]] : [[r * 1.7, 0], [r * 1.7, 0.9], [r * 1.15, 1.5], [r * 0.86, 3], [r, h * 0.5], [r * 0.86, h - 4.6], [r * 1.35, h - 4.1], [r * 1.35, h - 3.6], [r * 0.9, h - 3.1], [r * 1.5, h - 1.6], [r * 1.5, h - 0.5], [r * 1.1, h]];
-  G.lathe([x, y0, z], p, { n });
+  turned(G, [x, y0, z], p, { n });
 }
 // A ring lying flat (a rim, a collar).
 export function hoopRing(G, c, r, t, n = 32, seg = 6) {
@@ -59,7 +84,7 @@ export class Marbles {
     for (const [mask, col] of [[M.R, [1, 0.045, 0.03]], [M.B, [0.02, 0.22, 1]]]) {
       const g = new ToyGeo();
       g.mat(col, 0.03, 0.1, 0, T.MARBLE, mask * 0.17);
-      g.sphere(0, 0, 0, 1, 16);
+      glass(g, 1, 14);
       G[mask] = g.buffer();
     }
     const q = new THREE.Quaternion(), at = V(), d = V(), ax = V(), sc = V(), m4 = new THREE.Matrix4(), c = new THREE.Color();
@@ -139,7 +164,7 @@ export function trackShell(world, K, main, T0, clear) {
       const ends = [-1, 1].map((s) => arr(main.point(i, s * (hw - 1.2), -2.3, V())));
       if (ends.every((e) => e[1] - floor > 4 && clear(e[0], e[2], e[1] - 8, -hw + 3))) {
         G.mat(PAINT.wood, 0.26, 0, 0, T.WOOD, (sec * 0.31) % 1);
-        G.beam(ends[0], ends[1], 0.55, 0.45);
+        stave(G, ends[0], ends[1], 0.55, 0.45);
         for (const e of ends) post(G, e[0], floor, e[1] - 0.3, e[2], 0.95, (sec * 0.17) % 1);
       }
     }
@@ -148,7 +173,6 @@ export function trackShell(world, K, main, T0, clear) {
 
 // ------------------------------------------------------------------ the pieces beside the road
 // P(x, y, z): x away from the road, y up, z the way the road runs. G: where to draw. B: the marbles.
-const lerp = (a, b, t) => a + (b - a) * t;
 const PIECES = {
   // posts with grooved ramps zigzagging down between them
   zigzag(P, k, G, B, yaw) {
@@ -181,7 +205,7 @@ const PIECES = {
     for (let q = 0; q < 3; q++) {
       const a = (q / 3) * TAU + 0.4;
       G.mat(PAINT.wood, 0.25, 0, 0, T.WOOD, q * 0.3);
-      G.beam([c.x + Math.cos(a) * 5, c.y, c.z + Math.sin(a) * 5], [c.x + Math.cos(a) * 6.2, c.y + 15, c.z + Math.sin(a) * 6.2], 0.36);
+      stave(G, [c.x + Math.cos(a) * 5, c.y, c.z + Math.sin(a) * 5], [c.x + Math.cos(a) * 6.2, c.y + 15, c.z + Math.sin(a) * 6.2], 0.36);
     }
     const path = [];
     for (let q = 0; q <= 40; q++) {
@@ -199,8 +223,8 @@ const PIECES = {
       G.mat(toy(k), 0.18, 0, 0, T.PLASTIC);
       G.tube(Array.from({ length: 28 }, (_, q) => arr(C((q / 28) * TAU, R, z))), 0.42, { n: 6, closed: true });
       G.mat(PAINT.wood, 0.26, 0, 0, T.WOOD, 0.4);
-      for (let q = 0; q < 8; q++) G.beam(arr(C((q / 8) * TAU, 0.6, z)), arr(C((q / 8) * TAU, R - 0.2, z)), 0.24, 0.2);
-      for (const e of [-1, 1]) G.beam(arr(P(cx + e * 5, 0, z * 1.6)), arr(P(cx, cy + 0.6, z * 1.6)), 0.42, 0.34);
+      for (let q = 0; q < 8; q++) stave(G, arr(C((q / 8) * TAU, 0.6, z)), arr(C((q / 8) * TAU, R - 0.2, z)), 0.24, 0.2);
+      for (const e of [-1, 1]) stave(G, arr(P(cx + e * 5, 0, z * 1.6)), arr(P(cx, cy + 0.6, z * 1.6)), 0.42, 0.34);
     }
     G.mat(PAINT.brass, 0.18, 1, 0, T.METAL);
     G.beam(arr(P(cx, cy, -2.9)), arr(P(cx, cy, 2.9)), 0.62);
@@ -229,8 +253,8 @@ const PIECES = {
     }
     G.mat(PAINT.wood, 0.26, 0, 0, T.WOOD, 0.7);
     for (const x of [2, 6]) {
-      G.beam(arr(P(x, 9.8, dir * -8.6)), arr(P(x, 2, dir * 8.6)), 0.3, 0.42);
-      for (const z of [-7.6, 7.6]) G.beam(arr(P(x, 0, z)), arr(P(x, z * dir < 0 ? 9.3 : 2.4, z)), 0.36);
+      stave(G, arr(P(x, 9.8, dir * -8.6)), arr(P(x, 2, dir * 8.6)), 0.3, 0.42);
+      for (const z of [-7.6, 7.6]) stave(G, arr(P(x, 0, z)), arr(P(x, z * dir < 0 ? 9.3 : 2.4, z)), 0.36);
     }
     B.roll(path, 2, 7, 1);
   },
@@ -238,7 +262,7 @@ const PIECES = {
   rings(P, k, G, B) {
     const c = P(6, 0, 0);
     G.mat(PAINT.wood, 0.24, 0, 0, T.WOOD, 0.2);
-    G.lathe(arr(c), [[0.8, 0], [0.8, 16.4], [0.4, 16.6]], { n: 10 });
+    turned(G, arr(c), [[0.8, 0], [0.8, 16.4], [0.4, 16.6]], { n: 10 });
     for (let q = 0; q < 5; q++) {
       const r = 6.4 - q * 1.05, y = 1.35 + q * 2.7;
       G.mat(toy(k + q), 0.15, 0, 0, T.PLASTIC);
@@ -310,7 +334,7 @@ export function buildSet(world, K, main, T0, B, clear) {
       const j = i + Math.round(step / 2), s = slot % 2 ? 1 : -1;
       const ends = [-s, s].map((q) => main.point(j, q * (hw + gap + 1), 0, V()));
       if (!ends.every((e) => clear(e.x, e.z, main.py[j], 1))) continue;
-      const G = K.world.layers.next ? K.g(A, ends[0].x, ends[0].z) : null;
+      const G = K.g(A, ends[0].x, ends[0].z);
       const f = V(main.thx[j], 0, main.thz[j]);
       const path = [], c = [];
       for (let q = 0; q <= 14; q++) {
@@ -322,7 +346,7 @@ export function buildSet(world, K, main, T0, B, clear) {
       for (let q = 0; q < 14; q++) {
         const at = (p, z, h) => arr(p.clone().addScaledVector(f, z).setY(p.y + h));
         G.mat(PAINT.wood, 0.24, 0, 0, T.WOOD, (slot * 0.3) % 1);
-        G.beam(at(c[q], 0, -0.2), at(c[q + 1], 0, -0.2), 1.3, 0.2);
+        stave(G, at(c[q], 0, -0.2), at(c[q + 1], 0, -0.2), 1.3, 0.2);
         G.mat(toy(slot), 0.18, 0, 0, T.PLASTIC);
         for (const z of [-1.4, 1.4]) G.beam(at(c[q], z, 0.4), at(c[q + 1], z, 0.4), 0.2, 0.65);
       }
@@ -331,5 +355,3 @@ export function buildSet(world, K, main, T0, B, clear) {
     }
   }
 }
-export const LIGHT = WORLD;
-void lerp; void bulk;

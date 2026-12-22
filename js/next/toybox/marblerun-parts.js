@@ -4,12 +4,11 @@
 import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
 import { clamp } from '../../core/util.js';
-import { patchNext, NEXT } from '../shade.js';
+import { patchNext } from '../shade.js';
 import { ToyGeo, T, PAINT, paintOf } from './kit.js';
-import { V, TAU, arr, toy, post, hoopRing, abc } from './marblerun-set.js';
+import { V, TAU, arr, toy, post, hoopRing, abc, glass, stave } from './marblerun-set.js';
 
 const A = M.ALL;
-const UP = V(0, 1, 0);
 const HOT = [1, 0.36, 0.05];
 
 // ------------------------------------------------------------------ the lift
@@ -157,7 +156,7 @@ export function spring(world, K, S, floor, { GAP, ISLAND, HOOPS }) {
     return o;
   });
   // the coil: three turns to a tread, a round wire, drawn again whenever it moves
-  const TURN = 3, SEG = 26, SIDE = 6;
+  const TURN = 3, SEG = 22, SIDE = 5;
   const n = HOOPS * TURN * SEG;
   const g = new ToyGeo();
   g.mat([0.66, 0.68, 0.74], 0.13, 1, 0, T.METAL);
@@ -210,7 +209,7 @@ export function spring(world, K, S, floor, { GAP, ISLAND, HOOPS }) {
         for (let e = 0; e < 3; e++) {
           const d = (e === 0 ? rx : e === 1 ? ry : rz) * co + (e === 0 ? bx : e === 1 ? by : bz) * si;
           NX[k + e] = d;
-          PX[k + e] = cen[o + e] + d * 0.24;
+          PX[k + e] = cen[o + e] + d * 0.30;
         }
       }
     }
@@ -278,7 +277,7 @@ export function tray(world, K, main, S, floor) {
     // the rim: a dark rail with a brass strip
     for (const s of [-1, 1]) for (let i = i0; i < i1; i += 4) {
       G.mat(PAINT.dark, 0.2, 0, 0, T.WOOD, 0.6);
-      G.beam(L(i, s * (hw + 0.45), 0.35), L(Math.min(i1, i + 4), s * (hw + 0.45), 0.35), 0.45, 1.25);
+      stave(G, L(i, s * (hw + 0.45), 0.35), L(Math.min(i1, i + 4), s * (hw + 0.45), 0.35), 0.45, 1.25);
       G.mat(PAINT.brass, 0.16, 1, 0, T.METAL);
       G.beam(L(i, s * (hw + 0.45), 1.62), L(Math.min(i1, i + 4), s * (hw + 0.45), 1.62), 0.2, 0.06);
     }
@@ -382,9 +381,9 @@ function acrylic(L, mask) {
       float seam = 0.0;
       for (int i = 0; i < 3; i++) { float e = abs(vT.y - (0.21 + 0.29 * float(i))); seam = max(seam, 1.0 - smoothstep(0.004, 0.004 + fwidth(vT.y) * 1.5, e)); }
       vec3 tc = vec3(${c}), th = vec3(${h});
-      nEmis += tc * (0.05 + 0.55 * rim + 0.42 * pulse) + th * seam * (0.35 + 1.5 * pulse);
+      nEmis += tc * (0.015 + 0.34 * rim + 0.30 * pulse) + th * seam * (0.25 + 1.5 * pulse);
       diffuseColor.rgb = tc * 0.1;
-      diffuseColor.a = clamp(0.13 + 0.5 * rim + 0.22 * pulse + 0.6 * seam, 0.0, 0.92);`,
+      diffuseColor.a = clamp(0.07 + 0.38 * rim + 0.22 * pulse + 0.6 * seam, 0.0, 0.92);`,
   });
   L.extra.push({ mask, mat: m });
   return m;
@@ -429,7 +428,7 @@ export function tubes(world, K, L, main, bulk) {
       const at = (x, y, z) => [c.x + rx * x + fx * z, c.y + y, c.z + rz * x + fz * z];
       G.mat([0.16, 0.28, 0.46], 0.85, 0, 0, T.CARD, 0.12, 0.5);
       G.box(c.x, c.y + 5, c.z, 17, 10, 13, yaw, 0.1);
-      for (const s of [-1, 1]) for (const [y0, y1, k] of [[0.2, 9.8, 0]]) G.quad(at(s * 8.5, y0, -6.5), at(s * 13.5, y0 + 0.4, -9.8), at(s * 13.5, y1 + 0.4, -9.8), at(s * 8.5, y1, -6.5), null, [[k, 0], [6, 0], [6, 10], [0, 10]]);
+      for (const s of [-1, 1]) G.quad(at(s * 8.5, 0.2, -6.5), at(s * 13.5, 0.6, -9.8), at(s * 13.5, 10.2, -9.8), at(s * 8.5, 9.8, -6.5), null, [[0, 0], [6, 0], [6, 10], [0, 10]]);
       G.quad(at(-8.5, 10, -6.5), at(8.5, 10, -6.5), at(8.5, 13.6, -9), at(-8.5, 13.6, -9));
       G.mat(PAINT.sky, 0.3, 0, 0, T.PLASTIC);
       G.box(c.x, c.y + 5.2, c.z, 2.2, 10, 13.1, yaw, 0.02);
@@ -458,7 +457,7 @@ export function giantMarble(world, mask, r) {
   const W = paintOf(mask);
   return world.toyKit.mesh(mask, (G) => {
     G.mat(W.light, 0.03, 0.1, 0, T.MARBLE, mask * 0.21);
-    G.sphere(0, 0, 0, r, 36);
+    glass(G, r, 40);
     // ribbons on the surface, so its roll shows from a long way back
     G.mat(W.hot, 0.1, 0, 0.9, T.LAMP);
     for (let k = 0; k < 3; k++) {
@@ -467,4 +466,3 @@ export function giantMarble(world, mask, r) {
     }
   });
 }
-void UP; void NEXT;

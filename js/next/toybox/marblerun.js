@@ -7,7 +7,7 @@ import { addSign } from '../../world/signs.js';
 import { TOYBOX } from './room.js';
 import { toys, T, PAINT } from './kit.js';
 import { bulk } from '../parts.js';
-import { V, TAU, TOY, toy, SEC, post, hoopRing, Marbles, trackShell, buildSet, abc } from './marblerun-set.js';
+import { V, TAU, TOY, toy, SEC, post, hoopRing, Marbles, trackShell, buildSet, turned } from './marblerun-set.js';
 import { lift, seesaw, spring, tray, tubes } from './marblerun-parts.js';
 
 const A = M.ALL;
@@ -35,7 +35,7 @@ function decor(world, L) {
     const prof = [[10, 0], [10, 3], [7.4, 5]];
     for (let y = 10; y < y1 - floor - 6; y += 13) prof.push([6.4, y], [7.2, y + 5.4], [8.1, y + 6], [8.1, y + 7.4], [7.2, y + 8]);
     prof.push([6.6, y1 - floor - 4], [9, y1 - floor - 2], [9, y1 - floor], [0, y1 - floor]);
-    G.lathe([OX, floor, 0], prof, { n: 24 });
+    turned(G, [OX, floor, 0], prof, { n: 24 });
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * TAU + 0.2, x = OX + Math.cos(a) * 60, z = Math.sin(a) * 60;
       post(K.g(A, x, z), x, floor, TOP - 26, z, 1.7, k * 0.13, 14);
@@ -146,30 +146,29 @@ const road = {
     float seam = 1.0 - smoothstep(0.05, 0.05 + fwidth(s), abs(jd) + 9.0 * step(0.5, tab) * step(0.0, jd));
     float edge = abs(length(vec2(jd - 0.75, abs(ax - hw * 0.275 * 2.0 * step(hw * 0.27, ax)))) - 0.92);
     seam = max(seam * (1.0 - tab), (1.0 - smoothstep(0.05, 0.05 + fwidth(s), edge)) * step(0.0, jd) * step(jd, 1.8));
-    vec3 pl = col * (0.150 + 0.05 * g1) * (1.0 - 0.30 * ribs) * (1.0 - 0.28 * tyre) * (1.0 - 0.85 * seam);
+    vec3 pl = col * (0.24 + 0.08 * g1) * (1.0 - 0.30 * ribs) * (1.0 - 0.28 * tyre) * (1.0 - 0.85 * seam);
     pl = mix(pl, col * 0.62, stripe(ax - 1.55, 0.09) + stripe(ax - (hw - 2.0), 0.14));
     diffuseColor.rgb = mix(diffuseColor.rgb, pl, inn);
-    wetness = mix(0.55, 0.22, wear);
-    nRough = mix(nRough, mix(0.13, 0.36, wear) + 0.2 * seam, inn);
+    wetness = mix(0.34, 0.12, wear);
+    nRough = mix(nRough, mix(0.22, 0.42, wear) + 0.2 * seam, inn);
     nMetal *= 1.0 - inn;
-    nBump = (viewMatrix * vec4(main_t(), 0.0)).xyz * (ribs - 0.16) * 0.20 * inn;
+    nBump = (viewMatrix * vec4(main_t(), 0.0)).xyz * (ribs - 0.16) * 0.45 * inn;
     nEmis += col * (stripe(ax - 1.55, 0.09)) * 0.30 * inn;`,
   red: `
     // clear cherry acrylic over a brass web
     float web = max(every(s / 4.2, 0.03), stripe(fract(ax / 3.1) - 0.5, 0.014));
-    diffuseColor.rgb = mix(vec3(0.24, 0.008, 0.010), vec3(0.42, 0.20, 0.05), web);
+    diffuseColor.rgb = mix(vec3(0.13, 0.004, 0.006), vec3(0.42, 0.20, 0.05), web);
     nRough = mix(0.07, 0.25, web); nMetal = web; wetness = 0.6;
     float led = stripe(ax - (hw - 0.4), 0.14), run = exp(-pow((fract(s / 44.0 - uTime * 0.9) - 0.5) * 8.0, 2.0));
-    nEmis = vec3(1.0, 0.07, 0.03) * (0.055 + 0.32 * run + led * 2.2 + 0.14 * exp(-max(hw - 0.4 - ax, 0.0)));`,
+    nEmis = vec3(1.0, 0.07, 0.03) * (0.012 + 0.24 * run + led * 2.2 + 0.14 * exp(-max(hw - 0.4 - ax, 0.0)));`,
   blue: `
     float web = max(every(s / 4.2, 0.03), stripe(fract(ax / 3.1) - 0.5, 0.014));
     diffuseColor.rgb = mix(vec3(0.006, 0.035, 0.24), vec3(0.45, 0.52, 0.62), web);
     nRough = mix(0.06, 0.2, web); nMetal = web; wetness = 0.7;
     float led = stripe(ax - (hw - 0.4), 0.14), run = exp(-pow((fract(s / 44.0 - uTime * 0.9) - 0.5) * 8.0, 2.0));
-    nEmis = vec3(0.04, 0.36, 1.0) * (0.055 + 0.32 * run + led * 2.2 + 0.14 * exp(-max(hw - 0.4 - ax, 0.0)));`,
+    nEmis = vec3(0.04, 0.36, 1.0) * (0.012 + 0.24 * run + led * 2.2 + 0.14 * exp(-max(hw - 0.4 - ax, 0.0)));`,
 };
 // (which way the road runs, for the ribs: from how s changes over the picture)
 road.all = road.all.replace('main_t()', 'normalize(dFdx(vWP) * dFdx(s) + dFdy(vWP) * dFdy(s) + 1e-6)');
 
 export default { ...TOYBOX('bookcase'), decor, road, roadPars };
-void abc;
