@@ -222,6 +222,7 @@ export class NextEnvironment {
     this.lightNow = null;
     this.fog = new THREE.Fog(0x120818, 200, 1500); // (for the few things still drawn with plain materials)
     this.bg = new THREE.Color(0x000000);
+    world.dress.env?.(this, world);
   }
 
   bake(app) {
@@ -295,6 +296,7 @@ export class NextEnvironment {
     this.tint.grid.set(tint.grid);
     this.tint.gridB.set(tint.gridB);
     this.fog.color.setRGB(L.sky[0] * 0.16, L.sky[1] * 0.12, L.sky[2] * 0.2);
+    this.world.dress.envUpdate?.(this, dt, t, camera);
   }
 }
 
