@@ -145,7 +145,7 @@ function shaft(world, C, y0, mask, face) {
       G.quad(p(0, rb + 3.4, b - 0.8), p(1, rb + 3.4, b - 0.8), p(1, rb + 3.4, b + 0.8), p(0, rb + 3.4, b + 0.8), nn);
       G.quad(p(0, rb - 1.8, b + 1.1), p(1, rb - 1.8, b + 1.1), p(1, rb + 3.4, b + 0.8), p(0, rb + 3.4, b + 0.8), [0, 1, 0]);
       G.quad(p(0, rb - 1.8, b - 2.0), p(1, rb - 1.8, b - 2.0), p(1, rb + 3.4, b - 0.8), p(0, rb + 3.4, b - 0.8), [0, -1, 0]);
-      G.mat(LOOK[wk].light, 0.4, 0, 2.6);
+      G.mat(LOOK[wk].light, 0.4, 0, 1.7);
       G.quad(p(0, rb + 3.45, b - 0.2), p(1, rb + 3.45, b - 0.2), p(1, rb + 3.45, b + 0.2), p(0, rb + 3.45, b + 0.2), nn);
       G.mat(LOOK[wk].light, 0.4, 0, 1.3);
       G.quad(p(0.1, rb + 0.8, b - 1.46), p(0.9, rb + 0.8, b - 1.46), p(0.9, rb + 1.5, b - 1.3), p(0.1, rb + 1.5, b - 1.3), [0, -1, 0]);
@@ -157,7 +157,7 @@ function shaft(world, C, y0, mask, face) {
     const wk = face(k), a = ang(k), red = wk === 'red';
     const s = [Math.cos(a), 0, Math.sin(a)], t = [-s[2], 0, s[0]];
     const f = (y) => ({ p: at(C, a, R(y) + 0.8, y), s, t });
-    G.sweep([f(y0), f(TOP)], [[-2.4, -1.0], [1.4, -0.75], [1.9, -0.3], [1.65, -0.3], [1.65, 0.3], [1.9, 0.3], [1.4, 0.75], [-2.4, 1.0]], { base: [red ? LACQUER.map((x) => x * 0.8) : [0.05, 0.12, 0.26], 0.26, 0.7, 0, KIND.PANEL, k * 0.1], looks: { 3: [LOOK[wk].light, 0.4, 0, 2.2] } });
+    G.sweep([f(y0), f(TOP)], [[-2.4, -1.0], [1.4, -0.75], [1.9, -0.3], [1.65, -0.3], [1.65, 0.3], [1.9, 0.3], [1.4, 0.75], [-2.4, 1.0]], { base: [red ? LACQUER.map((x) => x * 0.8) : [0.05, 0.12, 0.26], 0.26, 0.7, 0, KIND.PANEL, k * 0.1], looks: { 3: [LOOK[wk].light, 0.4, 0, 1.5] } });
   }
   crown(G, C, face);
 }
@@ -178,7 +178,7 @@ function crown(G, C, face) {
       G.quad(P(q, 1, 0), P(q, 0, 0.9), P(q + 1, 0, 0.9), P(q + 1, 1, 0));
       G.mat(red ? [0.5, 0.12, 0.04] : [0.05, 0.22, 0.5], 0.3, 0.8, 0.12, KIND.PANEL, k * 0.1);
       G.quad(P(q, -1, -0.05), P(q, 1, -0.05), P(q + 1, 1, -0.05), P(q + 1, -1, -0.05), s.map((x) => -x));
-      G.mat(LOOK[wk].hot, 0.4, 0, 2.6);
+      G.mat(LOOK[wk].hot, 0.4, 0, 1.8);
       G.beam(P(q, 0, 0.95), P(q + 1, 0, 0.95), 0.16);
       G.mat(red ? BRONZE : STEEL, 0.25, 1);
       for (const e of [-1, 1]) G.beam(P(q, e, 0), P(q + 1, e, 0), 0.2);
@@ -232,21 +232,25 @@ function deck(G, C, y, wk, turn) {
 // What carries the road round the tower: raked trusses out from the shaft, in every world, since the road is.
 function brackets(world, C) {
   const P = world.main;
-  for (let i = 4; i < P.N; i += 11) {
+  for (let i = 4; i < P.N; i += 14) {
     const x = P.px[i] - C[0], z = P.pz[i] - C[1], r = Math.hypot(x, z);
     if (r > 82) continue;
     if (P.thx[i] * x + P.thz[i] * z > r * 0.35) continue;
     const a = Math.atan2(z, x), y = P.py[i];
     const G = world.layers.g(M.ALL, P.px[i], P.pz[i]);
     const A = (rr, h) => at(C, a, rr, y + h);
-    G.mat(DARK, 0.34, 0.85, 0, KIND.PANEL, 0.3);
-    G.beam(A(22, -2.3), A(87, -2.1), 0.42, 0.55);
-    G.beam(A(22, -11), A(80, -2.7), 0.42, 0.5);
-    G.mat(DARK.map((q) => q * 1.6), 0.3, 0.95);
-    for (const [u, v] of [[31, 40], [40, 49], [49, 58], [58, 67]]) {
-      const low = (q) => -11 + ((q - 22) / 58) * 8.3;
-      G.beam(A(u, low(u)), A(v, -2.3), 0.2);
-      G.beam(A(v, -2.3), A(v, low(v)), 0.2);
+    // a deep fin, its belly a long curve
+    const X = [-Math.sin(a), 0, Math.cos(a)], n = 9;
+    const E = Array.from({ length: n + 1 }, (_, q) => { const u = q / n; return [20 + 67 * u, -2.0, -2.9 - 11 * (1 - u) ** 2.2]; });
+    const V = (q, e, k, w) => A(E[q][0], E[q][k]).map((x, j) => x + X[j] * e * w);
+    for (let q = 0; q < n; q++) {
+      const w0 = 1.1 - 0.05 * q, w1 = 1.1 - 0.05 * (q + 1);
+      G.mat(DARK.map((c) => c * 1.7), 0.3, 0.7, 0, KIND.PANEL, 0.3);
+      for (const e of [-1, 1]) G.quad(V(q, e, 1, w0 * 0.6), V(q + 1, e, 1, w1 * 0.6), V(q + 1, e, 2, w1 * 0.6), V(q, e, 2, w0 * 0.6), X.map((x) => x * e), [[E[q][0], 0], [E[q + 1][0], 0], [E[q + 1][0], E[q + 1][2]], [E[q][0], E[q][2]]]);
+      // flanges top and bottom
+      G.mat(DARK.map((c) => c * 2.4), 0.28, 0.9);
+      G.beam(A(E[q][0], E[q][2]), A(E[q + 1][0], E[q + 1][2]), w0 * 1.15, 0.22);
+      G.beam(A(E[q][0], E[q][1]), A(E[q + 1][0], E[q + 1][1]), w0, 0.2);
     }
     G.mat([0.85, 0.8, 1], 0.4, 0, 2.4);
     G.beam(A(72, -2.85), A(86, -2.75), 0.09, 0.12);
@@ -348,10 +352,10 @@ const FRAG = `
     float ls = clamp((n - puff(vWP.xz + sd)) * 7.0 + 0.42, 0.0, 1.3), lm = clamp((n - puff(vWP.xz + md)) * 7.0 + 0.42, 0.0, 1.3);
     // low in the bank is deep colour, the tops catch the sun one way and the moon the other
     float hi = smoothstep(0.30, 0.68, n) * 0.7 + 0.45 * uK;
-    vec3 deep = uSunW * vec3(0.16, 0.012, 0.045) + uMoonW * vec3(0.008, 0.035, 0.17);
+    vec3 deep = uSunW * vec3(0.16, 0.012, 0.045) + uMoonW * vec3(0.010, 0.055, 0.24);
     vec3 lit = uSunW * vec3(1.25, 0.25, 0.10) * ls + uMoonW * vec3(0.10, 0.36, 0.98) * lm;
     float k = skySide(V);
-    lit = mix(lit, uSunW * vec3(1.35, 0.27, 0.11) * ls * (1.0 - 0.75 * k * uMoonW) + uMoonW * vec3(0.10, 0.38, 1.0) * lm * (0.3 + 0.7 * mix(1.0, k, uSunW)), 0.7);
+    lit = mix(lit, uSunW * vec3(1.35, 0.27, 0.11) * ls * (1.0 - 0.75 * k * uMoonW) + uMoonW * vec3(0.13, 0.50, 1.25) * lm * (0.3 + 0.7 * mix(1.0, k, uSunW)), 0.7);
     vec3 c = deep + lit * hi * 0.62;
     float f = 1.0 - exp(-dist * uHaze * 0.7);
     c = mix(c, haze(V), f);
