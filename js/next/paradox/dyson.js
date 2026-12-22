@@ -287,18 +287,18 @@ const SHELL_BODY = `
     nBump -= slopeOf(0.35 * smoothstep(0.30, 0.55, d4) * -1.0 + 0.04 * smoothstep(0.0, 0.08, d16)) * (1.0 - gone) * 0.8;
     vec3 glass = redLand ? vec3(0.20, 0.014, 0.012) : vec3(0.008, 0.045, 0.19);
     glass = mix(vec3(0.03), glass, own);
-    vec3 stone = vec3(0.11, 0.10, 0.10) * (0.6 + 0.8 * a16);
+    vec3 stone = mix(vec3(0.09), redLand ? vec3(0.085, 0.030, 0.030) : vec3(0.025, 0.045, 0.085), own) * (0.6 + 0.8 * a16);
     vec3 cellc = mix(glass * (0.6 + 0.8 * a16), stone, cityland);
     diffuseColor.rgb = mix(cellc * (1.0 - 0.5 * g16) * (1.0 - 0.35 * g64), vec3(0.40, 0.21, 0.06) * (0.7 + 0.6 * grime), frame);
-    nMetal = mix(mix(0.45, 0.2, cityland), 0.95, frame);
+    nMetal = mix(mix(0.45, 0.5, cityland), 0.95, frame);
     nRough = mix(mix(0.13 + 0.12 * a16, 0.6, cityland), 0.34, frame);
-    vec3 hue = redLand ? mix(vec3(1.0, 0.07, 0.03), vec3(1.0, 0.30, 0.06), b4) : mix(vec3(0.02, 0.25, 1.0), vec3(0.08, 0.60, 1.0), b4);
+    vec3 hue = redLand ? mix(vec3(1.0, 0.045, 0.03), vec3(1.0, 0.17, 0.04), b4) : mix(vec3(0.02, 0.25, 1.0), vec3(0.08, 0.60, 1.0), b4);
     float work = smoothstep(0.62, 0.95, a4 * 0.55 + 0.6 * vn(dir * 7.0 + 30.0)) * (0.7 + 0.3 * sin(uTime * (0.4 + 1.6 * b4) + a4 * 40.0));
     float charge = mix(0.25 + 0.75 * step(0.45, a16), 0.6, gone4) * smoothstep(0.3, 2.6, d4);
-    nEmis += hue * own * (1.0 - frame) * (1.0 - cityland) * (0.025 + work * charge * 0.85);
+    nEmis += hue * own * (1.0 - frame) * (1.0 - cityland) * (0.025 + work * charge * 0.95);
     // streets and windows, seen from the other side of the world
     float win = mix(step(0.70, a64) * smoothstep(0.06, 0.14, d64), 0.24, smoothstep(0.25, 1.0, px));
-    nEmis += (b16 < 0.6 ? hue * own : vec3(1.0, 0.62, 0.28)) * cityland * (1.0 - frame) * win * (0.35 + 1.4 * mix(step(0.5, a16), 0.5, fine));
+    nEmis += mix(b16 < 0.6 ? hue * own : vec3(1.0, 0.62, 0.28), hue * own * 0.45 + vec3(0.22, 0.13, 0.05), fine) * cityland * (1.0 - frame) * win * (0.35 + 1.4 * mix(step(0.5, a16), 0.5, fine)) * (1.0 - 0.5 * fine);
     float run = pow(0.5 + 0.5 * sin(ao * 46.0 + uTime * 1.3), 10.0);
     nEmis += vec3(1.0, 0.58, 0.20) * (seamAt(d1, 0.20, px) * (0.35 + 1.7 * run) + seamAt(d4, 0.05, px) * (0.06 + 0.6 * run));
     nEmis += vec3(1.0, 0.55, 0.18) * exp(-round_ / 30.0) * 0.5;
@@ -307,14 +307,16 @@ const SHELL_BODY = `
     vec3 n = normalize(-wn + off * 0.45 * (1.0 - frame));
     vec3 sl = pal(vec3(1.0, 0.70, 0.42), vec3(1.0, 0.42, 0.20), vec3(0.42, 0.72, 1.0));
     float gl = pow(max(dot(reflect(-toStar, n), eye), 0.0), 60.0);
-    farLight = sl * (diffuseColor.rgb * 1.7 * max(dot(n, toStar), 0.0) + mix(0.45, 0.5, frame) * gl);
+    farLight = sl * (diffuseColor.rgb * 0.85 * max(dot(n, toStar), 0.0) + mix(0.40, 0.25, frame) * gl);
   }`;
 const SHELL_LIGHT = `
+  // (the bowl is held well under the road and the star, so its lights read)
+  if (!outer) outgoingLight = nEmis + max(outgoingLight - nEmis, 0.0) * 0.5;
   if (far > 0.0) {
     outgoingLight = mix(outgoingLight, lensLight(farLight) + nEmis, far);
     // air, or what passes for it: the far side of the bowl hangs in the star's own haze
     float deep = 1.0 - exp(-max(distance(cameraPosition, vWP) - 80.0, 0.0) * 0.00075);
-    outgoingLight = mix(outgoingLight, pal(mix(vec3(0.15, 0.022, 0.030), vec3(0.018, 0.050, 0.16), smoothstep(-0.35, 0.35, normalize(vDir).x + normalize(vDir).y * 0.35)), vec3(0.17, 0.022, 0.014), vec3(0.012, 0.055, 0.19)), deep * 0.6);
+    outgoingLight = mix(outgoingLight, pal(mix(vec3(0.15, 0.022, 0.030), vec3(0.018, 0.050, 0.16), smoothstep(-0.35, 0.35, normalize(vDir).x + normalize(vDir).y * 0.35)), vec3(0.17, 0.022, 0.014), vec3(0.012, 0.055, 0.19)), deep * 0.42);
   }`;
 
 // ------------------------------------------------------------------ building
@@ -385,7 +387,7 @@ function build(world) {
       uniforms: { uAx0: { value: ops[0] }, uAx1: { value: ops[1] ?? ops[0] }, uCut: { value: cut } },
       vertPars: 'attribute vec3 aB, aRq; varying vec3 vB; varying vec3 vDir; flat varying vec3 vRq;',
       vert: 'vB = aB; vRq = aRq; vDir = normalize(position);',
-      pars: SHELL_PARS, body: SHELL_BODY, light: SHELL_LIGHT,
+      pars: SHELL_PARS, body: SHELL_BODY, light: SHELL_LIGHT, envK: '(outer ? 1.0 : 0.45)',
     });
     const shell = add(new THREE.Mesh(g, m), -1);
     shell.receiveShadow = true;
@@ -396,7 +398,6 @@ function build(world) {
 
   // ---- the inside: cities, and raised collectors, everywhere the road isn't
   const N = 1500;
-  let towers = 0;
   for (let k = 0; k < N; k++) {
     const y = 1 - (2 * (k + 0.5)) / N, a = k * 2.39996 + rnd(k) * 0.05, q = Math.sqrt(1 - y * y);
     const p = V(Math.cos(a) * q, y, Math.sin(a) * q);
@@ -408,7 +409,6 @@ function build(world) {
     const clear = room(p, R - h - 14, R);
     if (clear < w + 9) continue;
     const red = Math.sin(p.x * 3.1 + p.z * 2.3) + Math.sin(p.y * 4.3 + 1.7) + (rnd(k + 0.4) - 0.5) * 1.2 > 0;
-    towers++;
     const u = p.clone().negate();
     put(L, red ? M.R : M.B, p.clone().multiplyScalar(R), u, heading(u, V(rnd(k + 0.1) - 0.5, 0.3, rnd(k + 0.9) - 0.5)), (G) => {
       if (clear < 120) (red ? redTower : blueTower)(G, 0, -2, 0, w, h, w * (0.8 + 0.4 * rnd(k + 0.6)), 0, rnd(k + 0.3));
@@ -458,7 +458,7 @@ function build(world) {
       const big = 1 + rnd(c + 0.2) * 5;
       if (fromOpening(p) < cut * R + 24 || room(p, out ? R : R - 12, out ? R + 12 : R) < big + 1.5) continue;
       const u = out ? p : p.clone().negate();
-      put(L, M.ALL, p.clone().multiplyScalar(R), u, heading(u, V(F.t[i * 3], F.t[i * 3 + 1], F.t[i * 3 + 2])), (G) => clutter(G, big, Math.abs(lat), rnd(c + 0.3), rnd(c + 0.4), rnd(c + 0.5)));
+      put(L, M.ALL, p.clone().multiplyScalar(R), u, heading(u, V(F.t[i * 3], F.t[i * 3 + 1], F.t[i * 3 + 2])), (G) => clutter(G, big, rnd(c + 0.3), rnd(c + 0.4), rnd(c + 0.5)));
     }
   }
 
@@ -482,7 +482,6 @@ function build(world) {
     truss(L, main, i);
   }
   start(L, main);
-  finish(world);
 }
 
 // Raised ribs along every edge of the shell, inside in gold, outside in steel, with a hub where they meet.
@@ -510,8 +509,7 @@ function ribs(L, tris, skip) {
       });
     }
   }
-  for (const [k, p] of hubs) for (const s of [1, -1]) {
-    void k;
+  for (const p of hubs.values()) for (const s of [1, -1]) {
     const u = p.clone().multiplyScalar(s);
     put(L, M.ALL, p.clone().multiplyScalar(R), u, heading(u, V(0.3, 1, 0.2)), (G) => {
       const out = Array.from({ length: 6 }, (_, q) => [Math.cos((q * Math.PI) / 3) * 2.7, Math.sin((q * Math.PI) / 3) * 2.7]);
@@ -557,7 +555,7 @@ function farTower(G, red, w, h, seed) {
     G.mat(K.trim, 0.3, 0.9);
     G.prism(0, 0, out, h * 0.92, h * 1.12, { s0: 0.6, s1: 0.06 });
   } else G.prism(0, 0, out, -2, h, { s1: 0.72, slope: w * 0.4 });
-  G.mat(red ? K.light : K.hot, 0.4, 0, 2.8);
+  G.mat(red ? K.light : K.hot, 0.4, 0, 4.5);
   G.prism(0, 0, out, h * 0.63, h * 0.655, { s0: red ? 0.97 : 0.84, s1: red ? 0.97 : 0.84, cap: false });
 }
 
@@ -624,7 +622,7 @@ function mast(G, h, seed) {
 }
 
 // What a hull collects: housings, ducts, tanks, vents.
-function clutter(G, s, far, a, b, c) {
+function clutter(G, s, a, b, c) {
   const hue = a < 0.5 ? LOOK.red.light : LOOK.blue.light;
   const steel = [0.13 + 0.08 * b, 0.13 + 0.07 * b, 0.15 + 0.08 * b];
   G.mat(steel, 0.4, 0.8, 0, KIND.PANEL, a);
@@ -656,7 +654,6 @@ function clutter(G, s, far, a, b, c) {
     const n = Math.round(s * 1.6) + 1;
     for (let k = 0; k <= n; k++) G.box(0, 1, -s * 0.5 + (s * k) / n, s, 0.28, 0.16, 0, 0);
   }
-  void far;
 }
 
 // The two openings: a flared throat in ribbed plate, ringed with light, the star's own light standing out of it.
@@ -882,7 +879,7 @@ function start(L, m) {
 }
 
 // An overhead board's frame, on the road's own up (next/props.js nextGantry does it for a flat course).
-function gantry(world, path, i, side, { W, H, lift, mask, color }) {
+function gantry(world, path, i, _side, { W, H, lift, mask, color }) {
   const L = world.layers, hw = path.halfW, top = lift + H + 0.5;
   onRoad(L, M.ALL, path, i, (G) => {
     G.mat([0.12, 0.12, 0.14], 0.36, 0.85, 0, KIND.PANEL, 0.4);
@@ -904,8 +901,6 @@ function gantry(world, path, i, side, { W, H, lift, mask, color }) {
     for (const s of [-1, 1]) G.box(0, lift + H / 2 + s * (H / 2 + 0.3), 0, W + 0.3, 0.08, 0.46, 0, 0.01);
   });
 }
-
-function finish() {}
 
 // ------------------------------------------------------------------ the road: solar film
 // Thin glass over dark cells. Its colour goes with the angle you see it at and how the star strikes it, always inside the
@@ -1024,7 +1019,7 @@ function envUpdate(E, dt, t, camera) {
   E.key.color.setRGB(..._c);
   E.key.intensity = C.ki * (0.85 + 0.25 * k);
   E.fill.intensity = C.fi * (1 - 0.45 * k);
-  E.hemi.intensity = C.hi * (0.8 + 0.7 * k);
+  E.hemi.intensity = C.hi * (0.8 + 0.4 * k);
   E.hemi.groundColor.setRGB(...E.bounce).multiplyScalar(k);
   if (E.envs && E.group.parent?.isScene) {
     const inside = k > 0.5;
