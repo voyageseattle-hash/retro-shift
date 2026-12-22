@@ -59,6 +59,13 @@ const BODY = (world) => `
       float eat = (mid.r - 0.42) * 0.05;
       float j = max(slot(uv.x, 0.010 + eat * 0.6), slot(uv.y, 0.018 + eat));
       vec2 id = floor(uv + 0.5 * 0.0); r = h21(id + vSd * 17.0);
+      // (far off the courses are too fine to see: bigger ones take over)
+      vec2 uw = fwidth(vUv2 / vec2(3.6, 1.9));
+      float nearK = 1.0 - smoothstep(0.10, 0.32, max(uw.x, uw.y));
+      vec2 ub = vUv2 / vec2(18.0, 9.5); ub.x += 0.5 * mod(floor(ub.y), 2.0);
+      float r8 = h21(floor(ub) + vSd * 11.0), bigK = 1.0 - smoothstep(0.10, 0.32, max(uw.x, uw.y) / 5.0);
+      float j8 = max(slot(ub.x, 0.012), slot(ub.y, 0.022)) * bigK;
+      j = mix(j8, j, nearK); r = mix(mix(0.5, r8, bigK), r, nearK);
       stone *= (0.74 + 0.5 * r) * (1.0 - 0.8 * j);
       nBump += (viewMatrix * vec4((r - 0.5) * 0.10 * T + (fract(r * 7.0) - 0.5) * 0.10 * B, 0.0)).xyz * close;
       vec2 f = fract(uv) - 0.5;
@@ -112,12 +119,12 @@ export function stoneMaterial(per, world, neutral) {
 // Base looks: [colour, roughness, metalness, light in the cracks, kind]
 export const RUIN = {
   red: { stone: [0.135, 0.060, 0.056], dark: [0.060, 0.026, 0.026], metal: [0.46, 0.17, 0.055], glow: [1, 0.20, 0.04] },
-  blue: { stone: [0.50, 0.60, 0.74], dark: [0.17, 0.25, 0.38], metal: [0.36, 0.52, 0.66], glow: [0.12, 0.55, 1] },
+  blue: { stone: [0.64, 0.74, 0.88], dark: [0.24, 0.33, 0.47], metal: [0.36, 0.52, 0.66], glow: [0.12, 0.55, 1] },
   both: { stone: [0.28, 0.18, 0.40], dark: [0.12, 0.07, 0.2], metal: [0.4, 0.3, 0.55], glow: [0.6, 0.15, 1] },
   all: { stone: [0.235, 0.225, 0.25], dark: [0.11, 0.105, 0.125], metal: [0.36, 0.34, 0.34], glow: [0.7, 0.6, 1] },
 };
 
-const CELL = 300;
+const CELL = 320;
 // Batches of stone, by world and place.
 export class Quarry {
   constructor(world) {

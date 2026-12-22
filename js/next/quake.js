@@ -590,15 +590,15 @@ export class NextQuake {
   boulder(mask, r, seed, live) {
     const G = new Geo(), rnd = dice(seed * 1e4), K = RUIN[mask === M.R ? 'red' : 'blue'];
     // a lump cut by planes: a ball whose corners are pulled in at random
-    const ico = new THREE.IcosahedronGeometry(1, 2).getAttribute('position');
-    const cut = Array.from({ length: 11 }, () => { const y = rnd() * 2 - 1, a = rnd() * 6.283, q = Math.sqrt(1 - y * y); return [Math.cos(a) * q, y, Math.sin(a) * q, 0.62 + rnd() * 0.3]; });
+    const ico = new THREE.IcosahedronGeometry(1, 3).getAttribute('position');
+    const cut = Array.from({ length: 13 }, () => { const y = rnd() * 2 - 1, a = rnd() * 6.283, q = Math.sqrt(1 - y * y); return [Math.cos(a) * q, y, Math.sin(a) * q, 0.52 + rnd() * 0.3]; });
     const pull = (k) => {
       const p = [ico.getX(k), ico.getY(k), ico.getZ(k)];
       let s = 1;
       for (const c of cut) { const d = p[0] * c[0] + p[1] * c[1] + p[2] * c[2]; if (d > c[3]) s = Math.min(s, c[3] / d); }
-      return p.map((x) => x * s * r * 1.12);
+      return p.map((x) => x * s * r * 1.28);
     };
-    G.mat(K.stone.map((c) => c * 1.5), 0.72, 0, live, S.BREAK, rnd());
+    G.mat(K.stone.map((c) => c * (mask === M.R ? 1.7 : 0.9)), 0.95, 0, live, S.BREAK, rnd());
     for (let k = 0; k < ico.count; k += 3) G.tri(pull(k), pull(k + 1), pull(k + 2));
     const o = new THREE.Mesh(G.buffer(), this.mat(mask));
     o.castShadow = o.receiveShadow = true;
