@@ -42,7 +42,7 @@ const LEAD = 30;
 const TWIN = 95; // how far from the middle a lens road passes the hub (the main road passes at 3 * UI)
 
 const pol = (deg, r, h, rad) => ({ x: r * Math.cos(deg * D), z: r * Math.sin(deg * D), h, rad });
-const ANG = [90, 30, -30, -90, -150, 150];
+export const ANG = [90, 30, -30, -90, -150, 150];
 const up = (k) => (k % 2 ? -1 : 1);
 // the sixteen corners: outer and inner hexagon, and the four at the hub
 export const CORNERS = {
@@ -293,7 +293,7 @@ export const TESSERACT = {
 // ------------------------------------------------------------------ the frame
 // The edges no road runs along, as beams, and a small cube-in-a-cube turning at every corner. Built to move: the
 // fold calls set() with the pose weights and every beam end goes to its corner's new height.
-const BEAMS = [
+export const BEAMS = [
   // the outer cube (the blue world's)
   ['O1', 'O2', M.B], ['O3', 'O4', M.B],
   ['OT', 'O0', M.B], ['OT', 'O2', M.B], ['OT', 'O4', M.B], ['OB', 'O1', M.B], ['OB', 'O3', M.B], ['OB', 'O5', M.B],
@@ -303,19 +303,19 @@ const BEAMS = [
   ['OT', 'IT', M.X], ['OB', 'IB', M.X],
 ];
 const corner = (id) => (id.length === 2 && id[1] >= '0' && id[1] <= '5' ? CORNERS[id[0]][+id[1]] : CORNERS[id]);
-const ALL_CORNERS = [...O.map((c, k) => ['O' + k, c]), ...I.map((c, k) => ['I' + k, c]), ['OT', CORNERS.OT], ['OB', CORNERS.OB], ['IT', IT], ['IB', IB]];
+export const ALL_CORNERS = [...O.map((c, k) => ['O' + k, c]), ...I.map((c, k) => ['I' + k, c]), ['OT', CORNERS.OT], ['OB', CORNERS.OB], ['IT', IT], ['IB', IB]];
 const TIES = 9;
 const SEG_PER_BEAM = 4 + TIES * 4;
 
 // The cubes' faces. Seen corner-on a cube shows three faces round its top corner and hides three round its bottom
 // one; each is drawn as a membrane of lines that crowd in toward the hub (rhombus inside rhombus, the cube-in-a-cube
 // again), blue for the outer cube and red for the inner. Corners in order: the hub one, round the rim, back.
-const FACES = [];
+export const FACES = [];
 for (const [c, mask] of [['O', M.B], ['I', M.R]]) {
   for (const k of [0, 2, 4]) FACES.push([[c + 'T', c + k, c + (k + 1), c + ((k + 2) % 6)], mask]);
   for (const k of [1, 3, 5]) FACES.push([[c + 'B', c + k, c + ((k + 1) % 6), c + ((k + 2) % 6)], mask]);
 }
-const RUNGS = [0.86, 0.7, 0.56, 0.44, 0.34, 0.26, 0.19, 0.13];
+export const RUNGS = [0.86, 0.7, 0.56, 0.44, 0.34, 0.26, 0.19, 0.13];
 const FACE_CUT = 3; // each line in this many pieces: a folding face isn't flat
 const FACE_SEGS = RUNGS.length * 2 * FACE_CUT;
 const AXIS_TOP = 620;
@@ -739,7 +739,8 @@ function tesseractEnv(env, world) {
 // ------------------------------------------------------------------ scenery (world/decor.js)
 export function tesseractDecor(world, L, main) {
   world.floorY = Math.min(world.floorY, -3 * UO - 10); // under the lowest corner of any pose
-  world.frame = new Frame(world);
+  const next = L.next && world.dress; // (NEXT GEN's solids: next/paradox/tesseract.js)
+  world.frame = next ? next.frame(world) : new Frame(world);
   world.group.add(world.frame.group);
   // gates over the road: a square inside a square joined at the corners, a tesseract's own shadow, the two
   // squares swapping worlds from gate to gate
@@ -754,6 +755,10 @@ export function tesseractDecor(world, L, main) {
     const A = sq(main.halfW + 6, -1, 17);
     const B = sq(main.halfW + 1.6, 6.5, 12.5);
     const [ma, mb] = k % 2 ? [M.R, M.B] : [M.B, M.R];
+    if (next) {
+      next.gate(L, A, B, ma, mb);
+      continue;
+    }
     for (let q = 0; q < 4; q++) {
       if (q !== 0) L.line(ma, A[q], A[(q + 1) % 4]);
       L.line(mb, B[q], B[(q + 1) % 4]);
@@ -782,6 +787,10 @@ export function tesseractDecor(world, L, main) {
       const s = lv === 0 ? 15 : 11 + lv * 5;
       const p = V(x, LEVELS[lv] + (lv === 0 ? s * 0.4 : 0), z);
       const [ma, mb] = (i + j) % 2 ? [M.R, M.B] : [M.B, M.R];
+      if (next) {
+        next.atom(world, p, s, ma === M.R);
+        continue;
+      }
       cornerCube(L, ma, p, s);
       cornerCube(L, mb, p, s * 0.45);
       // (the ones on the floor are lit from inside)
@@ -796,6 +805,10 @@ export function tesseractDecor(world, L, main) {
     const x = r * Math.cos(ang * D);
     const z = r * Math.sin(ang * D);
     if (nearRoad(x, z, 70)) continue;
+    if (next) {
+      next.stack(world, x, z, ang * D, 84, k);
+      continue;
+    }
     let s = 84;
     let y0 = world.floorY;
     for (let q = 0; q < 5; q++) {
@@ -807,7 +820,7 @@ export function tesseractDecor(world, L, main) {
     }
   }
   void rng;
-  iridescent(world);
+  if (!next) iridescent(world);
   // one lap, so nothing here is left to find on the next: a board before each lens road, in its lens's colour, and
   // one before each fold line
   for (const p of world.paths) {
@@ -828,6 +841,7 @@ export function tesseractDecor(world, L, main) {
   board.rotation.y = Math.atan2(-main.thx[i], -main.thz[i]);
   board.renderOrder = 10;
   world.group.add(board);
+  if (next) return next.board(L, main, i, board, W, H);
   const a = main.point(i, -main.halfW - 0.5, 0);
   const b = main.point(i, main.halfW + 0.5, 0);
   for (const q of [a, b]) L.lineXYZ(M.ALL, q.x, q.y, q.z, q.x, q.y + 7.6, q.z, 0xff4fd8);
