@@ -5,7 +5,7 @@
 //   lamps     false for no lamp standards; columns: false for no columns down to the ground
 //   road      { all, red, blue, both }: GLSL run after the kit's own road surface for that world (road.js BODY: s metres
 //             along, x across, hw half width, ax, side, n1..n3 noise; sets diffuseColor, nRough, nMetal, nEmis, nBump, wetness)
-//   roadPars  GLSL declared before it
+//   roadPars  GLSL declared before it (roadUniforms: its uniforms; roadSpec: how much of the lights' glare the road keeps)
 //   build     (world) => solid pieces of its own, drawn into world.layers.g(mask, x, z) before the batches are made
 //   env       (env, world) => changes the sky, the ground or the lights once they're up (next/env.js)
 //   envUpdate (env, dt, t, camera) => every frame, after the kit's
