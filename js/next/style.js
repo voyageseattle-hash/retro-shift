@@ -5,7 +5,7 @@
 import { storage } from '../core/util.js';
 
 // Courses that have been dressed for NEXT GEN. The rest race in CLASSIC whatever the setting says.
-export const NEXT_COURSES = ['core', 'city'];
+export const NEXT_COURSES = ['core', 'city', 'mobius', 'mirror', 'dream', 'relativity', 'dyson', 'tesseract'];
 
 const forced = new URLSearchParams(location.search).get('style'); // ?style=next or ?style=classic, for side-by-sides
 

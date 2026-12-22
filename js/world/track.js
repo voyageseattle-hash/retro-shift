@@ -30,6 +30,7 @@ import { NextLayers } from '../next/layers.js';
 import { buildNextRoads } from '../next/road.js';
 import { nextObstacle, nextShard } from '../next/props.js';
 import { buildSkyline } from '../next/env.js';
+import { DRESS } from '../next/courses.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -434,6 +435,7 @@ export class TrackWorld {
     this.halfWidth = def.halfWidth ?? 10;
     this.group = new THREE.Group();
     this.layers = nextgen() && !opts.preview ? new NextLayers(this) : new Layers(); // (js/next: the NEXT GEN style's solid geometry)
+    this.dress = (this.layers.next && DRESS[def.id]) || {}; // (what this course adds to NEXT GEN)
     this.rng = mulberry32(def.seed || 7);
     this.paths = [];
     this.animated = [];
@@ -482,8 +484,10 @@ export class TrackWorld {
     if (this.mob) for (const S of this.layers.signs) if (S.at) S.at = this.mob.map(S.at, new THREE.Vector3());
     buildShapeCues(this); // accessibility: a shape per world (shapes.js), shown from settings
     buildMirrors(this); // glass that shows the course back (mirrors.js)
-    if (this.layers.next) buildSkyline(this);
-    else {
+    if (this.layers.next) {
+      if (this.dress.skyline !== false) (this.dress.skyline || buildSkyline)(this);
+      this.dress.build?.(this);
+    } else {
       buildGrain(this); // Static Cup road finish
       buildPhosphor(this); // Signal Cup road finish
     }
