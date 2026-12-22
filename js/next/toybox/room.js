@@ -397,5 +397,5 @@ export function roomEnv(env, world, spot, o = {}) {
 }
 
 // A course's entry: the bedroom, and nothing of the city's (no skyline, lamp standards or columns).
-export const TOYBOX = (spot, o = {}) => ({ skyline: false, lamps: false, columns: false, env: (env, world) => roomEnv(env, world, spot, o) });
+export const TOYBOX = (spot, o = {}) => ({ skyline: false, lamps: false, columns: false, floor: false, haze: o.haze ?? 0.00042, env: (env, world) => roomEnv(env, world, spot, o) });
 void M; void BOTH; void RED; void BLUE;

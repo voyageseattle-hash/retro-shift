@@ -20,6 +20,18 @@ export class Geo {
     this.seed = 0;
     this.h = 1;
     this.col = [1, 1, 1];
+    this.air = []; // light in the air (glow.js)
+  }
+  // A halo of radius r round a lamp at p; a shaft of light from a down to b, r wide there; a pool of radius r on a surface
+  // with axes u and v. col: linear [r, g, b], already as bright as it should be.
+  halo(p, r, col) {
+    this.air.push({ t: 0, p, r, c: col });
+  }
+  shaft(a, b, r, col) {
+    this.air.push({ t: 1, p: a, b, r, c: col });
+  }
+  pool(p, u, v, r, col, long = 1) {
+    this.air.push({ t: 2, p, u, v, r, c: col, long });
   }
   // The look of whatever is drawn next. col: a hex colour or a linear [r, g, b].
   mat(col, rough = 0.5, metal = 0.5, light = 0, kind = KIND.PLAIN, seed = 0, h = 1) {
@@ -253,7 +265,7 @@ export function redTower(G, x, y0, z, w, h, d, yaw, seed) {
   for (let k = 0; k < steps; k++) {
     const a = y0 + h * cut[k], b = y0 + h * cut[k + 1];
     const s1 = s * (steps > 1 ? 0.955 : 1);
-    G.mat(L.skin, 0.42, 0.75, 0, KIND.RED_FACADE, seed + k * 0.37, h);
+    G.mat(L.skin, 0.42, 0.75, 0, KIND.RED_FACADE, seed + k * 0.37, b - y0);
     G.prism(x, z, out, a, b, { s0: s, s1, a0: yaw, v0: a - y0, cap: true, capMat: [L.trim, 0.45, 0.8] });
     // a lit cornice at each step
     if (h > 9) {
@@ -284,6 +296,8 @@ export function redTower(G, x, y0, z, w, h, d, yaw, seed) {
     G.prism(x, z, out, top + 1.4, top + 1.4 + spire, { s0: s * 0.95, s1: s * 0.12, a0: yaw });
     G.mat(L.light, 0.4, 0, 7);
     G.beam([x, top + spire, z], [x, top + spire + 3.4, z], 0.09);
+    G.halo([x, top + 1, z], Math.max(w, d) * 0.95, [0.62, 0.15, 0.03]);
+    G.halo([x, top + spire + 3, z], 3.2, [1.1, 0.10, 0.04]);
   }
 }
 
@@ -303,7 +317,7 @@ export function blueTower(G, x, y0, z, w, h, d, yaw, seed) {
     G.mat(L.trim, 0.6, 0.2, 0, KIND.CONCRETE, seed);
     G.prism(x, z, out, y0, y0 + Math.min(5, h * 0.1), { s0: 1.05, s1: 1.05, a0: yaw });
   }
-  G.mat(L.skin, 0.3, 0.85, 0, KIND.BLUE_FACADE, seed, h);
+  G.mat(L.skin, 0.3, 0.85, 0, KIND.BLUE_FACADE, seed, body);
   G.prism(x, z, out, y0, y0 + body, { s0: 1, s1, a0: yaw, a1: yaw + twist, smooth: true, slope, segs, capMat: [L.trim, 0.2, 0.9] });
   if (h > 9) {
     const ring = (t, thick, light) => {
@@ -312,6 +326,7 @@ export function blueTower(G, x, y0, z, w, h, d, yaw, seed) {
       G.prism(x, z, out, y - thick, y + thick, { s0: k * 1.035, s1: k * 1.035, a0: a, smooth: true });
       G.mat(L.hot, 0.3, 0, light);
       G.prism(x, z, out, y - thick * 0.35, y + thick * 0.35, { s0: k * 1.045, s1: k * 1.045, a0: a, smooth: true, cap: false });
+      if (t === 1) G.halo([x, y, z], Math.max(w, d) * 0.95, [0.03, 0.17, 0.42]);
     };
     if (!slope) ring(1, 0.5, 3.4);
     if (tall) for (const t of r(6) > 0.5 ? [0.34, 0.68] : [0.55]) ring(t, 0.42, 2.8);
@@ -329,5 +344,6 @@ export function blueTower(G, x, y0, z, w, h, d, yaw, seed) {
     G.beam([x, y0 + body, z], [x, y0 + h + 4, z], 0.16);
     G.mat(L.hot, 0.3, 0, 9);
     G.box(x, y0 + h + 4.1, z, 0.4, 0.4, 0.4, 0, 0.02);
+    G.halo([x, y0 + h + 4.1, z], 4.2, [0.10, 0.55, 1.2]);
   }
 }

@@ -29,7 +29,7 @@ import { nextgen } from '../next/style.js';
 import { NextLayers } from '../next/layers.js';
 import { buildNextRoads } from '../next/road.js';
 import { nextObstacle, nextShard } from '../next/props.js';
-import { buildSkyline } from '../next/env.js';
+import { buildSkyline, skyDirs } from '../next/env.js';
 import { DRESS } from '../next/courses.js';
 
 const _a = new THREE.Vector3();
@@ -485,7 +485,7 @@ export class TrackWorld {
     buildShapeCues(this); // accessibility: a shape per world (shapes.js), shown from settings
     buildMirrors(this); // glass that shows the course back (mirrors.js)
     if (this.layers.next) {
-      if (this.dress.skyline !== false) (this.dress.skyline || buildSkyline)(this);
+      if (this.dress.skyline !== false) (this.dress.skyline || buildSkyline)(this, skyDirs(this));
       this.dress.build?.(this);
     } else {
       buildGrain(this); // Static Cup road finish
@@ -1415,6 +1415,7 @@ export class TrackWorld {
     for (const fn of this.animated) fn(t, dt);
     runFold(this, dt, t, mode);
     this.layers.update(dt, mode, t);
+    this.dress.update?.(this, t, dt, mode);
   }
 }
 

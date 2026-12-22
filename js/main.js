@@ -166,7 +166,7 @@ class App {
     const j = m.wrap(i + 30);
     const q = m.point(j, 0, 0);
     // (solid towers would fill the frame from out there, so NEXT GEN flies over the road instead)
-    const [off, up] = A.env.next ? [6, 15] : [30, 22];
+    const [off, up] = A.env.next ? A.world.dress.flyover || [6, 15] : [30, 22];
     A.camera.position.set(p.x + m.rightX(i) * off, p.y + up, p.z + m.rightZ(i) * off);
     A.camera.up.set(0, 1, 0);
     if (A.world.fold) A.world.fold.aim(A.camera, q.setY(q.y + 2));
