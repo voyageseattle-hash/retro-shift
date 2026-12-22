@@ -2,6 +2,7 @@
 
 import * as THREE from '../../vendor/three.js';
 import { colorForMask, M } from './shift.js';
+import { foldedTower, paperLanterns, paperDarts } from '../next/paradox/dream.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -79,9 +80,19 @@ function roof(S, mask, x, y, z, w, d, rh, ridge, col) {
   }
 }
 
+const nothing = () => {};
+const SINK = { box: nothing, line: nothing, lineXYZ: nothing, quad: nothing, fillQuad: nothing };
+
 // A papercraft tower standing on (x, y0, z). S is the batch it's drawn into. o: { top: nothing reaches above this
 // height over y0, glow: line strength, lit: how many of its windows are lit }
 export function paperTower(S, mask, x, y0, z, w, h, d, rng, o = {}) {
+  if (S.next) {
+    // NEXT GEN: a folded tower on the same plot. (the CLASSIC one is still worked out, into nothing, so the course's
+    // dice roll the same in both styles)
+    paperTower(SINK, mask, x, y0, z, w, h, d, rng, o);
+    foldedTower(S, mask, x, y0, z, w, h, d, o.top ?? 1e9, (o.glow ?? 1) < 1);
+    return;
+  }
   const glow = o.glow ?? 1;
   const lit = o.lit ?? 0.25;
   const top = o.top ?? 1e9;
@@ -163,6 +174,7 @@ class Loose {
 // Paper lanterns hung in the air at `spots` ([x, y, z]): red ones and blue ones, in a few groups that drift up and
 // down out of step with each other.
 export function lanterns(world, L, spots, rng) {
+  if (L.next) return paperLanterns(world, L, spots, rng);
   const sets = [M.R, M.B, M.R, M.B].map((mask) => new Loose(mask));
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   for (const [x, y, z] of spots) {
@@ -197,6 +209,7 @@ export function lanterns(world, L, spots, rng) {
 
 // A flock of paper darts wheeling round (cx, cz) at height y.
 export function flock(world, L, mask, cx, y, cz, rng) {
+  if (L.next) return paperDarts(world, L, mask, cx, y, cz, rng);
   const S = new Loose(mask);
   const dir = rng() < 0.5 ? 1 : -1;
   const n = 6 + Math.floor(rng() * 4);

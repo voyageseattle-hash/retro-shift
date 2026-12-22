@@ -59,6 +59,7 @@ const FOIL = `
 
 // Finish every road surface of this course in foil. `lens` is the sky's view state (dreamsky.js).
 export function foilRoads(world, L, lens) {
+  if (L.next) return; // (NEXT GEN's road has its own: next/paradox/dream.js)
   const U = {
     uFoilA: { value: new THREE.Color() },
     uFoilB: { value: new THREE.Color() },

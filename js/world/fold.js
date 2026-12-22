@@ -86,6 +86,46 @@ export function foldShader(shader) {
 }
 THREE.Material.prototype.onBeforeCompile = foldShader;
 
+// NEXT GEN's materials (js/next/shade.js patchNext) shade by where things are, so a fold needs more of them than a moved
+// vertex. They're shaded in FLAT space, with the eye carried back through the fold to each point (camF): the light, the
+// shadows, the windows, the shift wave and every pattern laid out in metres come out as they would on the open city, and a
+// street that hangs overhead is lit like the one you're on. Only the haze looks along the real line of sight.
+export function foldNext(sh, mat) {
+  foldShader.call(mat, sh);
+  if (mat.userData.noFold || !sh.vertexShader.includes('foldWarp')) return;
+  sh.vertexShader = sh.vertexShader
+    .replace(PARS, `${PARS}
+varying vec3 vFW;
+varying vec2 vFA;
+float foldAng(float z) {
+  if (z <= uFoldS[0].x) return 0.0;
+  vec4 s = uFoldS[0];
+  for (int i = 1; i < ${SEGS}; i++) if (z >= uFoldS[i].x) s = uFoldS[i];
+  return s.z + s.y * (z - s.x);
+}
+`)
+    .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+{
+  bool folded = uFoldOn > 0.5;
+  vFW = folded ? foldWarp(vWP) : vWP;
+  float fa = folded ? foldAng(vWP.z) : 0.0;
+  vFA = vec2(cos(fa), sin(fa));
+  vec3 e = cameraPosition - vFW;
+  #ifdef STANDARD
+    vViewPosition = mat3(viewMatrix) * vec3(e.x, e.y * vFA.x - e.z * vFA.y, e.z * vFA.x + e.y * vFA.y);
+  #endif
+}`);
+  sh.fragmentShader = sh.fragmentShader
+    .replace(/haze\(vd \/ dist\)/g, 'haze(normalize(vFW - realCam))')
+    .replace(/\bcameraPosition\b/g, 'camF')
+    .replace(/\brealCam\b/g, 'cameraPosition')
+    .replace('#include <common>', `#include <common>
+varying vec3 vFW;
+varying vec2 vFA;
+vec3 unfold(vec3 e){ vec2 a = normalize(vFA); return vec3(e.x, e.y * a.x - e.z * a.y, e.z * a.x + e.y * a.y); }
+#define camF (vWP + unfold(cameraPosition - vFW))`);
+}
+
 // Leave these out of the fold (the sky and anything else laid out round the real camera).
 export function exemptFold(root) {
   root.traverse((o) => {
@@ -265,10 +305,18 @@ export class Fold {
     camera.lookAt(_l);
   }
 
+  // The sheet's angle at a flat z.
+  angle(z) {
+    let s = null;
+    for (const q of this.segS) if (z >= q[0]) s = q;
+    return s ? s[2] + s[1] * (z - s[0]) : 0;
+  }
+
   // Nothing on a fold course can be culled by where it is in flat space: the camera isn't there.
+  // (NEXT GEN's batches carry a sphere that's moved with the fold, next/paradox/dream.js, and look after themselves)
   uncull(root) {
     root.traverse((o) => {
-      o.frustumCulled = false;
+      if (!o.userData.foldCull) o.frustumCulled = false;
     });
   }
 }
