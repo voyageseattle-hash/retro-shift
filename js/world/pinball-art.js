@@ -6,6 +6,7 @@ import * as THREE from '../../vendor/three.js';
 import { M, COLORS } from './shift.js';
 import { TABLE, SC, V3, tableY } from './pinball.js';
 import { pinballScenery, pinballSceneryArt } from './pinball-scenery.js';
+import { nextPinballParts } from '../next/toybox/pinball-parts.js';
 
 const YELLOW = 0xffd23a;
 const CHROME = 0xdfe8ff;
@@ -283,6 +284,7 @@ export function buildPinballArt(world) {
   const K = world.pinball;
   const L = world.layers;
   const G = world.group;
+  if (L.next) return nextPinballParts(world);
   const N = L.materials(M.ALL);
   const RM = L.materials(M.R);
   const BM = L.materials(M.B);
