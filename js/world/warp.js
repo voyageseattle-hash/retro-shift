@@ -102,6 +102,7 @@ export function buildWarps(world) {
 }
 
 function buildPipe(world, L, P, W) {
+  if (L.next && world.dress.pipe) return world.dress.pipe(world, L, P, W);
   const hw = P.halfW;
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();

@@ -278,6 +278,7 @@ function iridescentRoads(world) {
 // (which is how you see every stair but your own) the road is a staircase. Along the ring, round arches on columns
 // with a lantern hung in each. Round each spiral, the column it winds about.
 export function decorParadox(world, L) {
+  if (L.next) return world.dress.decor(world, L); // (NEXT GEN builds it in stone: next/paradox/relativity.js)
   const room = world.room;
   iridescentRoads(world);
   const FLIGHT = 6;
@@ -395,6 +396,7 @@ export function decorParadox(world, L) {
 // the other lens) with its arches standing whichever way that wall thinks is up; and floating flights of stairs, in
 // every orientation, that nobody drives but the red people and the blue people walking them.
 export function buildRoomFrame(world) {
+  if (world.layers.next) return world.dress.frame(world);
   const group = new THREE.Group();
   const bufs = new Map();
   const buf = (mask) => {
