@@ -5,6 +5,7 @@ import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
 import { patchNext } from '../shade.js';
 import { Geo } from '../geo.js';
+import { dominoShade } from './domino-shade.js';
 import { toys, T, PAINT } from './kit.js';
 
 const FLAT = Math.PI / 2;
@@ -167,7 +168,7 @@ class NextBatch {
       pips: d.pips, kind: d.slab ? 1 : d.plank ? 2 : 0,
       colour: d.slab ? [0.85, 0.46, 0.03] : d.plank ? (k % 2 ? [0.72, 0.13, 0.20] : [0.80, 0.43, 0.04]) : tones[(k * 7) % 3],
     })));
-    world.group.add(this.mesh);
+    world.group.add(this.mesh, dominoShade(world, mask, [d0.w, d0.h, d0.t], this.mesh));
   }
   write(d, ang, dir) {
     lean(d, ang, dir, _m);
@@ -204,11 +205,14 @@ class NextBook {
       G.mat(PAINT.white, 0.85, 0, 0, T.CARD, 0.02, 0.3);
       for (const s of [-1, 1]) for (let k = 0; k < 4; k++) G.box(s * (w / 4 - 0.05), h / 2, t * (0.12 - k * 0.14), w / 2 - 0.9 - k * 0.12, h - 0.9 - k * 0.1, t * 0.13, 0, 0.03);
     });
-    const page = new THREE.Mesh(new THREE.PlaneGeometry(d.w - 1.5, d.h - 1.5), pageMaterial(world));
+    const page = new THREE.Mesh(new THREE.PlaneGeometry(d.w - 1.5, d.h - 1.5), printed(world, pageTexture()));
     page.rotation.y = Math.PI;
     page.position.set(0, d.h / 2, -d.t / 2 - 0.01);
     page.receiveShadow = true;
-    this.mesh.add(page);
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(d.w - 0.3, d.h - 0.3), printed(world, coverTexture(d.w / d.h), 0.4));
+    front.position.set(0, d.h / 2, d.t * 0.49 + 0.015);
+    front.receiveShadow = true;
+    this.mesh.add(page, front);
     this.mesh.matrixAutoUpdate = false;
     this.mesh.frustumCulled = false;
     world.group.add(this.mesh);
@@ -287,8 +291,49 @@ function pageTexture() {
   PAGE.userData.shared = true;
   return PAGE;
 }
-function pageMaterial(world) {
-  const m = new THREE.MeshStandardMaterial({ map: pageTexture(), roughness: 0.75, side: THREE.DoubleSide });
+// its cover: cloth, stamped in gold
+let COVER = null;
+function coverTexture(aspect) {
+  if (COVER) return COVER;
+  const c = document.createElement('canvas'), H = 512, W = Math.round(H * aspect);
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d'), gold = '#e2ae52';
+  g.fillStyle = '#6d1023';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#4c0a19';
+  g.fillRect(W / 2 - 34, 0, 68, H);
+  g.strokeStyle = g.fillStyle = gold;
+  for (const x0 of [0, W / 2]) {
+    g.lineWidth = 7;
+    g.strokeRect(x0 + 50, 36, W / 2 - 100, H - 72);
+    g.lineWidth = 2;
+    g.strokeRect(x0 + 64, 50, W / 2 - 128, H - 100);
+  }
+  // front board: the title over a row going down
+  g.textAlign = 'center';
+  g.font = 'bold 74px Georgia, serif';
+  g.fillText('The Longest', W * 0.75, 150);
+  g.fillText('Row', W * 0.75, 226);
+  const row = (x, y, n, s) => { for (let k = 0; k < n; k++) { g.save(); g.translate(x + (k - n / 2) * s * 0.62, y); g.rotate(k < n - 3 ? 0 : (k - n + 4) * 0.33); g.lineWidth = 4; g.strokeRect(-s * 0.16, -s, s * 0.32, s); g.beginPath(); g.moveTo(-s * 0.16, -s / 2); g.lineTo(s * 0.16, -s / 2); g.stroke(); for (const v of [0.25, 0.75]) { g.beginPath(); g.arc(0, -s * v, s * 0.05, 0, 7); g.fill(); } g.restore(); } };
+  row(W * 0.75, 420, 7, 84);
+  // back board: one domino
+  g.save();
+  g.translate(W * 0.25, H / 2);
+  g.rotate(-0.3);
+  g.lineWidth = 8;
+  g.strokeRect(-70, -130, 140, 260);
+  g.fillRect(-58, -4, 116, 8);
+  for (const [x, y] of [[-34, -100], [34, -100], [0, -66], [-34, -32], [34, -32], [-34, 34], [34, 100], [0, 66]]) { g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); }
+  g.restore();
+  COVER = new THREE.CanvasTexture(c);
+  COVER.colorSpace = THREE.SRGBColorSpace;
+  COVER.anisotropy = 8;
+  COVER.userData.shared = true;
+  return COVER;
+}
+function printed(world, map, roughness = 0.75) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness, side: THREE.DoubleSide });
   patchNext(m, { per: world.layers.per(M.ALL), key: 'bookpage', neutral: true, body: 'nEmis += diffuseColor.rgb * 0.06;' });
   world.layers.extra.push({ mask: M.ALL, mat: m });
   return m;

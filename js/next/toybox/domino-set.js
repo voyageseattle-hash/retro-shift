@@ -7,6 +7,7 @@ import { GLYPH } from '../../world/domino-art.js';
 import { laneAt, craneSpot, CRANE_H, GARAGE } from '../../world/dominoes.js';
 import { bulk } from '../parts.js';
 import { toys, T, PAINT, paintOf } from './kit.js';
+import { dominoShade, stillShade } from './domino-shade.js';
 import { dominoMesh, TONE } from './domino-live.js';
 
 const TAU = Math.PI * 2;
@@ -38,6 +39,9 @@ export function dominoSet(world, L) {
     spares[mask].push({ m, pips: [1 + ((n * 7 + 3) % 6), 1 + ((n * 5 + 1) % 6)], colour: (mask === M.R ? TONE.red : TONE.blue)[n % 3] });
   };
 
+  const dark = new Map(); // the shade under what stands on the rug
+  const shade = (mask, ...a) => { if (!dark.has(mask)) dark.set(mask, []); dark.get(mask).push(a); };
+
   // ---------------------------------------------------------------- pieces
   // an alphabet block: painted wood with a raised frame and a thick letter on every side
   const block = (mask, x, y0, z, s, yaw, ch, colour = null) => {
@@ -59,11 +63,13 @@ export function dominoSet(world, L) {
       G.mat(...plastic(mask === M.ALL ? PAINT.cherry : PAINT.white, 0.22));
       for (const st of GLYPH[ch] || GLYPH.O) run(st, 0.27, 0.73, s * 0.045);
     }
+    if (y0 < rugY + 0.5) shade(mask, x, y0, z, s, s, yaw, s * 0.3);
     bulk(L, mask, x, y0 + h, z, s, s, s, yaw);
   };
   const marble = (x, z, r) => {
     const mask = worldOf(Math.round(rnd() * 8)), G = K.g(mask, x, z);
     G.mat(rnd() < 0.5 ? paintOf(mask).paint : paintOf(mask).pale, 0.03, 0.1, 0, T.MARBLE, rnd());
+    shade(mask, x, rugY, z, r * 0.5, r * 0.5, 0, r * 0.9);
     G.sphere(x, rugY + r, z, r, 22);
   };
   const beach = (x, z, r) => {
@@ -76,10 +82,12 @@ export function dominoSet(world, L) {
     const G = K.g(M.ALL, x, z);
     G.mat(...plastic(PAINT.yellow));
     for (const f of [-1, 1]) G.lathe([x, rugY + r, z].map((v, q) => v + ax[q] * f * r * 0.985), [[r * 0.16, 0], [r * 0.12, r * 0.03 * f], [0, r * 0.035 * f]], { axis: ax });
+    shade(M.ALL, x, rugY, z, r * 0.5, r * 0.5, 0, r * 0.9);
     bulk(L, M.ALL, x, rugY + r, z, r * 1.6, r * 2, r * 1.6, 0);
   };
   const crayon = (mask, x, z, len, r, yaw, colour = null) => {
     const G = K.g(mask, x, z), W = paintOf(mask), c = colour || W.paint;
+    shade(mask, x, rugY, z, r * 0.8, len * 0.9, yaw, r * 1.1);
     const d = [Math.sin(yaw), 0, Math.cos(yaw)], p = [x, rugY + r, z];
     G.mat(c, 0.42, 0, 0, T.PLASTIC, 0.3);
     G.lathe(p, [[0, -len / 2], [r * 0.94, -len / 2], [r * 0.94, len * 0.34], [r * 0.6, len * 0.36], [r * 0.2, len / 2], [0, len / 2 + r * 0.1]], { axis: d, n: 18, smooth: false });
@@ -91,6 +99,7 @@ export function dominoSet(world, L) {
   const stacker = (x, z, s) => {
     const G = K.g(M.ALL, x, z);
     G.mat(PAINT.wood, 0.28, 0, 0, T.WOOD, 0.4);
+    shade(M.ALL, x, rugY, z, 6 * s, 6 * s, 0, 3.4 * s);
     G.lathe([x, rugY, z], [[5.2 * s, 0], [5.3 * s, 0.4 * s], [4.9 * s, 0.85 * s], [0.5 * s, 0.85 * s], [0.45 * s, 15 * s], [0, 15 * s]], { n: 32 });
     G.mat(...plastic(PAINT.yellow));
     G.sphere(x, rugY + 15.4 * s, z, 1.0 * s, 20);
@@ -110,6 +119,7 @@ export function dominoSet(world, L) {
     const G = K.g(M.ALL, x, z), h = y1 - y0, c = [PAINT.wine, PAINT.navy, TEAL, PAINT.yellow, PINK][k % 5].map((v) => v * 0.8 + 0.008);
     const cs = Math.cos(yaw), sn = Math.sin(yaw), at = (a, b) => [x + a * cs + b * sn, z - a * sn + b * cs];
     G.mat(c, 0.55, 0, 0, T.FELT, 0.2 * k);
+    if (y0 < rugY + 0.5) shade(M.ALL, x, rugY, z, w, d, yaw, 2.6);
     const t = Math.min(0.28, h * 0.14);
     for (const y of [y0 + t / 2, y1 - t / 2]) G.box(x, y, z, w, t, d, yaw, 0.06);
     const [sx, sz] = at(0, d / 2 - 0.15);
@@ -132,6 +142,7 @@ export function dominoSet(world, L) {
       if (h < 0.9) continue;
       const mask = worldOf(k), G = K.g(mask, f.x, f.z), yaw = Math.atan2(f.fx, f.fz);
       G.mat(...plastic((mask === M.R ? TONE.red : TONE.blue)[k % 3], 0.13));
+      if (k % 3 === 0) shade(M.ALL, f.x, rugY, f.z, 5, 3.6, yaw, 2, 0.75);
       G.box(f.x, rugY + h / 2, f.z, 5, h, 0.94, yaw, 0.12);
       G.mat(PAINT.cream, 0.25, 0, 0.12, T.PLASTIC);
       for (const sd of [-1, 1]) for (const y of [0.25, 0.5, 0.75]) if (h > 4) G.lathe([f.x - f.fz * sd * 2.48, rugY + h * y, f.z + f.fx * sd * 2.48], [[0.26, 0], [0.2, 0.05], [0, 0.05]], { axis: [-f.fz * sd, 0, f.fx * sd], n: 10 });
@@ -173,11 +184,16 @@ export function dominoSet(world, L) {
       }
       G.mat(PAINT.brass, 0.25, 1, 0, T.METAL);
       for (const a of [-1, 1]) for (const b of [-1, 1]) G.box(...at(a * w * 0.475, 0.5, b * 4.25), 0.9, 1.0, 0.9, yaw, 0.12);
+      if (u !== 0.12) shade(M.R, x, y0, z, w, 9, yaw, 2.6);
       bulk(L, M.R, x, y0 + h / 2, z, w, h, 9, yaw);
     }
-    if (d.dominoes?.crane) craneTower(K, L, craneSpot(world, path));
+    if (d.dominoes?.crane) {
+      const c = craneSpot(world, path);
+      craneTower(K, L, c);
+      shade(M.ALL, c.x, rugY, c.z, 9, 9, 0.4, 2.6);
+    }
   }
-  garage(K, L, rugY);
+  garage(K, L, rugY, shade);
   // spare dominoes left standing in a spiral in the middle of the rug
   let cx = 0, cz = 0;
   for (let i = 0; i < N; i++) { cx += main.px[i] / N; cz += main.pz[i] / N; }
@@ -233,6 +249,7 @@ export function dominoSet(world, L) {
     if (!clear(p.x, p.z, 4)) { posts.push(null); continue; }
     posts.push(p);
     const mask = worldOf(posts.length), G = K.g(mask, p.x, p.z), W = paintOf(mask), at = [p.x, rugY, p.z];
+    shade(mask, p.x, rugY, p.z, 1.2, 1.2, 0, 1.6);
     G.mat(PINK, 0.6, 0, 0, T.RUBBER);
     G.lathe(at, [[1.0, 0], [1.0, 0.9]], { n: 14 });
     G.mat(PAINT.brass, 0.25, 1, 0, T.METAL);
@@ -339,8 +356,9 @@ export function dominoSet(world, L) {
     for (const mask of [M.R, M.B]) {
       const o = dominoMesh(world, mask, [5, 7.6, 0.9], spares[mask]);
       spares[mask].forEach((d, k) => o.setMatrixAt(k, d.m));
-      g.add(o);
+      g.add(o, dominoShade(world, mask, [5, 7.6, 0.9], o));
     }
+    for (const [mask, list] of dark) g.add(stillShade(world, mask, list));
     return g;
   };
 }
@@ -376,7 +394,7 @@ function craneTower(K, L, c) {
 }
 
 // The toy cars' garage: a deck on blocks with a striped roof over it, a ramp down to the road, a brass bell at its head.
-function garage(K, L, rugY) {
+function garage(K, L, rugY, shade) {
   const { top, foot, deckY, slot, cars } = GARAGE;
   const l = Math.hypot(foot[0] - top[0], foot[1] - top[1]), ux = (foot[0] - top[0]) / l, uz = (foot[1] - top[1]) / l;
   const back = slot * (cars - 1) + 7, hw = 3.4, yaw = Math.atan2(ux, uz);
@@ -397,6 +415,8 @@ function garage(K, L, rugY) {
   for (let k = 1; k < l / 1.6; k++) { const t = (k * 1.6) / l; G.beam(at(-hw, deckY * (1 - t), l * t), at(hw, deckY * (1 - t), l * t), 0.07, 0.05); }
   for (let d = 2.5, k = 0; d <= back; d += 11, k++) {
     G.mat([TEAL, PAINT.yellow, PINK][k % 3], 0.24, 0, 0, T.PLASTIC);
+    const b = at(0, 0, -d);
+    shade(M.ALL, b[0], rugY, b[2], 6.6, 9, yaw, 3);
     G.box(...at(0, (deckY - 0.35) / 2, -d), 5.4, deckY - 0.35, 5, yaw, 0.3);
   }
   // the roof: four posts a bay, striped board over the queue, a row of bulbs under its lip
