@@ -178,10 +178,37 @@ export function nextShard(L, mask, root) {
   root.add(o);
 }
 
-// An item gate's crystal: a red half and a blue half round a bright core.
+// An item gate's crystal: cut glass, red one side of the seam and blue the other, a bright core inside and a steel ring
+// turning round it. Anyone can take one in any lens, so through a lens the whole of it is that lens's colour.
+const FREE = () => ({ uFrom: { value: 1 }, uTo: { value: 1 }, uLv: { value: 1 } });
+const LOCAL = { vertPars: 'varying vec3 vLP;', vert: 'vLP = position;', pars: 'varying vec3 vLP;', neutral: true };
 export function nextGate() {
-  const mk = (c, r) => new THREE.Mesh(new THREE.OctahedronGeometry(r, 0), new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.05, metalness: 0.2, clearcoat: 1, transparent: true, opacity: 0.55, flatShading: true, depthWrite: false }));
-  return { red: mk(0xff1a22, 1.0), blue: mk(0x0c5cff, 1.0) };
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x08060c, roughness: 0.05, metalness: 0.2, clearcoat: 1, flatShading: true, transparent: true, depthWrite: false });
+  patchNext(glass, { ...LOCAL, per: FREE(), key: 'gate', envK: '0.5', specK: '0.4', body: `
+    vec3 gn = normalize(floor(normalize(cross(dFdx(vWP), dFdy(vWP))) * 20.0 + 0.5));
+    vec3 vw = normalize(cameraPosition - vWP);
+    float f = pow(1.0 - abs(dot(gn, vw)), 1.6);
+    vec3 q = abs(vLP) / vec3(1.0, 1.35, 1.0);
+    float e = min(q.x, min(q.y, q.z)), w = fwidth(e) * 0.8 + 0.003; // (an octahedron's edges lie where one of its axes is nought)
+    float edge = 1.0 - smoothstep(w, w * 2.2, e);
+    float in1 = pow(abs(sin(dot(vLP, vec3(3.1, 2.3, 2.7)) + dot(gn, vw) * 9.0)), 8.0);
+    vec3 hue = mix(vec3(1.0, 0.07, 0.10), vec3(0.04, 0.34, 1.0), smoothstep(-0.05, 0.05, vLP.x));
+    float turn = 0.5 + 0.5 * dot(gn, normalize(cross(vec3(0.0, 1.0, 0.0), vw)));
+    float deep = 1.0 - smoothstep(0.0, 0.9, length(vLP));
+    nEmis += hue * (0.10 + 0.55 * turn * turn + 1.3 * f + 0.75 * in1 + 0.8 * edge) + vec3(0.9, 0.75, 1.1) * (deep * deep * 0.5 + 0.10 * in1);
+    diffuseColor.a = clamp(0.80 + 0.2 * f + edge, 0.0, 1.0);` });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8c8a96, roughness: 0.22, metalness: 1 });
+  patchNext(steel, { ...LOCAL, per: FREE(), key: 'gatering', body: `
+    // a light let into its inner face, each half its own world's
+    float rim = smoothstep(1.565, 1.535, length(vLP.xy));
+    nEmis += mix(vec3(1.0, 0.07, 0.10), vec3(0.04, 0.34, 1.0), step(0.0, vLP.x)) * rim * 2.2;` });
+  const heart = new THREE.MeshStandardMaterial({ color: 0x000000 });
+  patchNext(heart, { ...LOCAL, per: FREE(), key: 'gatecore', body: 'nEmis += vec3(1.7, 1.45, 2.1);' });
+  const g = new THREE.OctahedronGeometry(1, 0);
+  g.scale(1, 1.35, 1);
+  const c = new THREE.OctahedronGeometry(0.26, 0);
+  c.scale(1, 1.5, 1);
+  return { red: new THREE.Mesh(g, glass), blue: new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.085, 10, 48), steel), core: new THREE.Mesh(c, heart) };
 }
 
 // The BRACE shield: a shell of light, clear where you look through it and bright round its rim, with a hex mesh in it.
