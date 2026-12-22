@@ -117,10 +117,12 @@ const LIGHT = `
   }`;
 
 export function roadMaterial(layers, mask) {
-  const style = STYLE_OF[worldOf(mask)];
+  const wk = worldOf(mask), style = STYLE_OF[wk];
+  const { road = {}, roadPars = '' } = layers.world.dress;
+  const own = road[wk] ? `{\n${road[wk]}\n}` : ''; // (a course's own surface: next/courses.js)
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
   // (the deck's underside is the slab: the sheet itself is only ever seen from above)
-  patchNext(m, { per: layers.per(mask), key: `road${style}`, neutral: mask === M.ALL, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS, body: BODY(style), light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 1.0)' });
+  patchNext(m, { per: layers.per(mask), key: `road${style}${own && layers.world.def.id}`, neutral: mask === M.ALL, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS + roadPars, body: BODY(style) + '\n' + own, light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 1.0)' });
   layers.extra.push({ mask, mat: m });
   return m;
 }
@@ -129,6 +131,7 @@ export function buildNextRoads(world) {
   if (world.def.noRoads) return;
   const L = world.layers;
   const dress = world.dress;
+  const lamps = (i) => (typeof dress.lamps === 'function' ? dress.lamps(world, i) : dress.lamps !== false);
   const piers = world.def.noPylons ? false : dress.columns ?? true;
   const sheets = new Map(); // `${mask}|${chunk}` -> arrays
   const V = () => new THREE.Vector3();
@@ -228,7 +231,7 @@ export function buildNextRoads(world) {
       }
       // ---- lamp standards, turn about, leaning over the main road
       const every = Math.max(8, Math.round(42 / path.ds));
-      if (main && mask === M.ALL && i % every === every >> 1 && !bent && !dress.indoors?.(world, i)) {
+      if (main && mask === M.ALL && i % every === every >> 1 && !bent && lamps(i)) {
         const s = Math.floor(i / every) % 2 ? 1 : -1;
         const clear = !world.paths.some((p2) => p2 !== path && near(p2, path.point(i, s * (hw + 1), 0, V()), p2.halfW + 3, -1e9)) && (s < 0 ? path.railL[i] : path.railR[i]);
         if (clear) lamp(L.g(M.ALL, mid.x, mid.z), path, i, s, hw);

@@ -20,7 +20,7 @@ import { playerName, setPlayerName, courseName, MAX_PLAYERS } from '../net/onlin
 import { PREMISE, CUP_STORY, SECRET_SCENES, DRIVERS } from '../game/story.js';
 import { accessScreen } from './access.js';
 import { ARENA } from '../game/tag.js';
-import { STYLE, setStyle, NEXT_COURSES } from '../next/style.js';
+import { STYLE, setStyle, dressed } from '../next/style.js';
 
 export const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -202,7 +202,7 @@ export class UI {
     this.menu = new Menu(this.app, list, items, { onBack: () => this.title() });
     const refresh = () => {
       const labels = [`MUSIC ◀ ${pct(S.music)} ▶`, `EFFECTS ◀ ${pct(S.sfx)} ▶`, `RIVALS ◀ ${diffs[S.difficulty]} ▶`, `GRAPHICS ◀ ${S.quality.toUpperCase()} ▶`, `STEERING ◀ ${S.assist === false ? 'FULL CONTROL' : 'ASSIST'} ▶`, `MAP ◀ ${MAP_LABEL[mapStyle(S)]} ▶`, `VISUAL STYLE ◀ ${STYLE.want === 'next' ? 'NEXT GEN' : 'CLASSIC'} ▶`];
-      note.textContent = STYLE.want === 'next' ? `NEXT GEN so far: ${TRACKS.filter((t) => NEXT_COURSES.includes(t.id)).map((t) => t.name).join(' and ')}. Every other course still runs in CLASSIC.` : '';
+      note.textContent = STYLE.want === 'next' ? `NEXT GEN so far: ${TRACKS.filter((t) => dressed(t.id)).map((t) => t.name).join(', ')}. Every other course still runs in CLASSIC.` : '';
       labels.forEach((l, k) => (this.menu.nodes[k].innerHTML = l));
     };
     refresh();

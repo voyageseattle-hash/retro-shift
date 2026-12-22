@@ -6,6 +6,7 @@ import { KIND } from './shade.js';
 
 const _c = new THREE.Color();
 const TAU = Math.PI * 2;
+const UP = [0, 1, 0];
 const STRIDE = 17; // position 3, normal 3, colour 3, aM 4, aU 4
 
 export class Geo {
@@ -53,6 +54,8 @@ export class Geo {
       b.set(this.a);
       this.a = b;
     }
+    // (a sliver has no normal; a zero one turns to NaN in the shader, and the bloom spreads one NaN pixel over the frame)
+    if (!(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 1e-8)) n = UP;
     const a = this.a, o = this.n * STRIDE, c = this.col;
     a[o] = p[0]; a[o + 1] = p[1]; a[o + 2] = p[2];
     a[o + 3] = n[0]; a[o + 4] = n[1]; a[o + 5] = n[2];

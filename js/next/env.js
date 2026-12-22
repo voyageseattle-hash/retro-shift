@@ -289,6 +289,7 @@ export class NextEnvironment {
     this.lightNow = null;
     this.fog = new THREE.Fog(0x120818, 200, 1500); // (for the few things still drawn with plain materials)
     this.bg = new THREE.Color(0x000000);
+    world.dress.env?.(this, world);
   }
 
   bake(app) {
@@ -364,10 +365,11 @@ export class NextEnvironment {
     this.tint.grid.set(tint.grid);
     this.tint.gridB.set(tint.gridB);
     this.fog.color.setRGB(L.sky[0] * 0.16, L.sky[1] * 0.12, L.sky[2] * 0.2);
+    this.world.dress.envUpdate?.(this, dt, t, camera);
   }
 }
 
-function skyDirs(world) {
+export function skyDirs(world) {
   const m = world.main;
   const yaw0 = Math.atan2(m.thx[0], m.thz[0]);
   const dir = (yaw, el) => new THREE.Vector3(Math.sin(yaw) * Math.cos(el), Math.sin(el), Math.cos(yaw) * Math.cos(el));
@@ -375,8 +377,7 @@ function skyDirs(world) {
 }
 // Far towers, half of each world, thinning out toward the sun and the moon so they set over open water. Part of the course's
 // own batches (world/track.js builds it), so the skyline changes with the lens like everything else.
-export function buildSkyline(world) {
-  const dirs = skyDirs(world), { sunDir, moonDir } = dirs;
+export function buildSkyline(world, { sunDir, moonDir }) {
   const dress = world.dress;
   const m = world.main;
   const y = world.floorY;

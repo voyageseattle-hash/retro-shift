@@ -255,4 +255,4 @@ function bores(world, L) {
   }
 }
 
-export default { decor: tunnels, indoors: tunnelAt, flyover: [4, 8] };
+export default { decor: tunnels, lamps: (world, i) => !tunnelAt(world, i), flyover: [4, 8] };
