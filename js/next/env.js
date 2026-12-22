@@ -10,12 +10,48 @@ import { NEXT, SKY_GLSL } from './shade.js';
 import { redTower, blueTower } from './geo.js';
 
 const VERT_SKY = 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }';
-const FRAG_SKY = (env) => `
+const FRAG_SKY = (env, extra = '') => `
   varying vec3 vD;
   uniform float uFlash;
   ${SKY_GLSL}
   float fbm(vec2 p){
     return texture2D(uNoise, p).r * 0.55 + texture2D(uNoise, p * 2.7 + 0.31).r * 0.28 + texture2D(uNoise, p * 7.3 + 0.17).r * 0.17;
+  }
+  // a banded giant with rings, between the sun and the moon: its lit side is each world's own
+  void giant(vec3 d, float k, inout vec3 c){
+    vec3 pd = normalize(normalize(uSunDir + uMoonDir) * vec3(1.0, 0.0, 1.0) + vec3(0.0, 0.40, 0.0));
+    float cd = dot(d, pd);
+    if (cd < 0.55) return;
+    vec3 px = normalize(cross(vec3(0.0, 1.0, 0.0), pd)), py = cross(pd, px);
+    vec2 q = vec2(dot(d, px), dot(d, py)) / cd / 0.27; // in its own radii, the sun to one side
+    float sx = sign(dot(uSunDir, px));
+    q.x *= sx;
+    float a = -0.33, ca = cos(a), sa = sin(a);
+    vec2 t = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
+    float one = abs(uSunW - uMoonW), blue = step(uSunW, uMoonW);
+    float r = length(q), px1 = fwidth(r);
+    // the rings: fine grooves, a gap, the planet's shadow across them
+    float e = length(vec2(t.x, t.y / 0.24));
+    float gro = texture2D(uNoise, vec2(e * 0.31, 0.37)).r * 0.6 + texture2D(uNoise, vec2(e * 1.7, 0.11)).r * 0.4;
+    float ring = smoothstep(1.32, 1.36, e) * (1.0 - smoothstep(2.25, 2.34, e)) * (1.0 - 0.9 * smoothstep(0.03, 0.01, abs(e - 1.86))) * (0.25 + 1.25 * smoothstep(0.34, 0.62, gro));
+    float hue = mix(smoothstep(0.7, -0.7, t.x), blue, one);
+    vec3 rc = mix(vec3(1.15, 0.36, 0.13), vec3(0.16, 0.50, 1.25), hue) * ring * 0.62;
+    if (r < 1.02) {
+      vec3 n = vec3(t, sqrt(max(0.0, 1.0 - dot(t, t))));
+      float lat = n.y + 0.02 * sin(n.x * 9.0) + 0.05 * (texture2D(uNoise, vec2(n.x * 0.23 + uTime * 0.0006, n.y * 0.7)).r - 0.5);
+      float band = texture2D(uNoise, vec2(0.13, lat * 0.62)).r, fine = texture2D(uNoise, vec2(n.x * 0.10 + uTime * 0.0009, lat * 2.6)).r;
+      float b = smoothstep(0.32, 0.68, band * 0.72 + fine * 0.28);
+      vec3 hot = mix(vec3(0.42, 0.030, 0.035), vec3(1.25, 0.46, 0.14), b), ice = mix(vec3(0.012, 0.055, 0.30), vec3(0.22, 0.66, 1.25), b);
+      // lit by the sun on one side and the moon on the other, night down the middle; one lens, one light
+      float ls = max(dot(n, normalize(vec3(0.92, 0.10, 0.42))), 0.0), lm = max(dot(n, normalize(vec3(-0.95, 0.12, 0.34))), 0.0);
+      vec3 g = hot * ls * uSunW * 1.05 + ice * lm * uMoonW * 0.95;
+      g += (uSunW * vec3(1.0, 0.22, 0.06) * smoothstep(0.1, 1.0, n.x) + uMoonW * vec3(0.05, 0.38, 1.0) * smoothstep(0.1, 1.0, -n.x)) * pow(1.0 - n.z, 3.0) * 1.3;
+      g *= 1.0 - 0.55 * smoothstep(0.16, 0.0, abs(t.y + 0.24 - 0.05 * t.x * t.x)); // (the rings' shadow on it)
+      c = mix(c, g + skyBase(d) * 0.10, smoothstep(1.0 + px1, 1.0 - px1, r));
+      if (t.y > 0.0) ring = 0.0, rc = vec3(0.0); // (behind it)
+    }
+    c = mix(c, c * 0.35, clamp(ring, 0.0, 1.0)) + rc;
+    c += mix(vec3(1.0, 0.18, 0.06), vec3(0.04, 0.30, 1.0), hue) * exp(-max(r - 1.0, 0.0) * 7.0) * step(1.0, r) * 0.16;
   }
   void main(){
     vec3 d = normalize(vD);
@@ -27,15 +63,16 @@ const FRAG_SKY = (env) => `
     vec3 ip = floor(sp);
     float st = fract(sin(dot(ip, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     float sd = length(fract(sp) - 0.5);
-    c += step(0.9965, st) * smoothstep(0.28, 0.0, sd) * smoothstep(0.06, 0.5, y) * mix(vec3(1.2, 0.6, 0.45), vec3(0.6, 0.9, 1.4), k) * (0.35 + 0.65 * k) * 1.3;
+    c += step(0.9965 - 0.006 * uSpace, st) * smoothstep(0.28, 0.0, sd) * smoothstep(0.06, 0.5, y) * mix(vec3(1.2, 0.6, 0.45), vec3(0.6, 0.9, 1.4), k) * (0.35 + 0.65 * k) * 1.3;
     // the sun: huge, low, cut by bands of cloud
     float s = dot(d, uSunDir);
-    float disc = smoothstep(0.9836, 0.9841, s);
-    float sy = (d.y - uSunDir.y) / 0.18;
+    float disc = smoothstep(mix(0.9836, 0.9954, uSpace), mix(0.9841, 0.9957, uSpace), s);
+    float sy = (d.y - uSunDir.y) / mix(0.18, 0.10, uSpace);
     vec3 sun = mix(vec3(1.5, 0.05, 0.10), vec3(2.1, 0.72, 0.10), smoothstep(-0.9, 0.9, sy));
     float bands = fbm(vec2(atan(d.x, d.z) * 0.45 + uTime * 0.0006, d.y * 6.5));
     float cut = smoothstep(0.50, 0.56, bands + 0.16 * smoothstep(0.35, -1.0, sy) - 0.05);
     c = mix(c, sun * (1.0 - 0.86 * cut), disc * uSunW);
+    if (uSpace > 0.5) giant(d, k, c);
     // the moon: big, cratered, lit from one side
     float m = dot(d, uMoonDir);
     if (m > 0.98 && uMoonW > 0.0) {
@@ -51,7 +88,7 @@ const FRAG_SKY = (env) => `
       }
     }
     // clouds: two sheets, lit from the sun's side and the moon's
-    if (d.y > 0.004) {
+    if (d.y > 0.004 && uSpace < 0.5) {
       vec2 cp = d.xz / (d.y + 0.16);
       float a = fbm(cp * 0.055 + uTime * 0.0004), a2 = fbm(cp * 0.055 + uTime * 0.0004 + uSunDir.xz * 0.02);
       float dens = smoothstep(0.50, 0.72, a) * smoothstep(0.0, 0.12, d.y);
@@ -64,6 +101,7 @@ const FRAG_SKY = (env) => `
       float ci = fbm(vec2(cp.x * 0.16 + cp.y * 0.05, cp.y * 0.022 - cp.x * 0.012) + 0.5);
       c += mix(vec3(0.55, 0.10, 0.09), vec3(0.04, 0.14, 0.42), k) * smoothstep(0.52, 0.8, ci) * exp(-y * 2.2) * 0.55;
     }
+    ${extra}
     c += uFlash * vec3(0.5, 0.6, 0.9) * exp(-y * 2.0);
     // below the horizon
     if (d.y < 0.0) c = mix(${env ? 'skyBase(vec3(d.x, 0.02, d.z)) * 0.30' : 'haze(d)'}, c, smoothstep(-0.02, 0.0, d.y));
@@ -141,6 +179,33 @@ const FRAG_CITY = `
     gl_FragColor = vec4(mix(c, haze(V), fo), 1.0);
   }`;
 
+// A sea of cloud, seen from over it: heaped tops lit from the sun's side or the moon's, a glow of cities coming up through it.
+const FRAG_CLOUDS = `
+  #include <clipping_planes_pars_fragment>
+  varying vec3 vWP; uniform float uHaze;
+  ${SKY_GLSL}
+  float h(vec2 p){ return texture2D(uNoise, p * 0.0011 + uTime * 0.0003).r * 0.58 + texture2D(uNoise, p * 0.0043 - uTime * 0.0005).r * 0.29 + texture2D(uNoise, p * 0.017).r * 0.13; }
+  void main(){
+    #include <clipping_planes_fragment>
+    vec3 v = vWP - cameraPosition; float dist = length(v); vec3 V = v / dist;
+    // walked down through three layers, so the heaps stand up off the plane
+    vec2 p = vWP.xz; float n = h(p);
+    vec2 dir = V.xz / max(-V.y, 0.12);
+    for (int i = 0; i < 3; i++) { p = vWP.xz + dir * (1.0 - n) * 26.0; n = h(p); }
+    float top = smoothstep(0.34, 0.68, n);
+    float sun = clamp((n - h(p + uSunDir.xz * 26.0)) * 9.0 + 0.36, 0.0, 1.6), moon = clamp((n - h(p + uMoonDir.xz * 26.0)) * 9.0 + 0.36, 0.0, 1.6);
+    float k = skySide(V);
+    vec3 c = mix(vec3(0.060, 0.010, 0.035), vec3(0.006, 0.018, 0.075), k);
+    c += (vec3(1.05, 0.30, 0.12) * sun * uSunW * (1.0 - 0.75 * k * uMoonW) + vec3(0.07, 0.34, 0.98) * moon * uMoonW * (0.25 + 0.75 * k)) * (0.12 + 0.88 * top) * 0.62;
+    // lights of cities under the thin places
+    float thin = smoothstep(0.42, 0.30, n);
+    float town = smoothstep(0.55, 0.75, texture2D(uNoise, p * 0.0021 + 0.4).r) * (0.4 + texture2D(uNoise, p * 0.05).g);
+    c += mix(vec3(1.3, 0.42, 0.10), vec3(0.10, 0.55, 1.4), k) * thin * town * 1.1;
+    float fo = 1.0 - exp(-dist * uHaze * 0.85);
+    gl_FragColor = vec4(mix(c, haze(V), fo), 1.0);
+  }`;
+export const FLOORS = { sea: FRAG_SEA, city: FRAG_CITY, clouds: FRAG_CLOUDS };
+
 const SUN = { [BOTH]: [1, 1], [RED]: [1, 0], [BLUE]: [0, 1] };
 
 // How each lens lights a course: the key (sun or moon), the fill from the other side, the sky overhead.
@@ -151,10 +216,10 @@ export const LIGHTS = {
 };
 
 // Reflections: the sky seen from the road, once for each lens. Done on the first frame, when there's a renderer.
-export function bakeSkies(app) {
+export function bakeSkies(app, extra) {
   const envs = {};
   const scene = new THREE.Scene();
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({ uniforms: { ...NEXT }, vertexShader: VERT_SKY, fragmentShader: FRAG_SKY(true), side: THREE.BackSide, depthWrite: false }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({ uniforms: { ...NEXT }, vertexShader: VERT_SKY, fragmentShader: FRAG_SKY(true, extra), side: THREE.BackSide, depthWrite: false }));
   scene.add(dome);
   const keep = [NEXT.uSunW.value, NEXT.uMoonW.value];
   for (const mode of [BOTH, RED, BLUE]) {
@@ -186,22 +251,24 @@ export class NextEnvironment {
     NEXT.uMoonDir.value.copy(this.moonDir);
     NEXT.uSunW.value = NEXT.uMoonW.value = 1;
     NEXT.uFloorY.value = y;
-    NEXT.uHaze.value = this.haze = world.def.decor === 'city' ? 0.0017 : 0.0010;
+    const dress = world.dress;
+    NEXT.uHaze.value = this.haze = dress.haze ?? 0.0010;
+    NEXT.uSpace.value = dress.space ?? 0;
     this.mode = BOTH;
     this.pulse = 0;
     this.tint = { grid: new THREE.Color(), gridB: new THREE.Color(), fog: new THREE.Color(), top: new THREE.Color(), bot: new THREE.Color() };
     // ---- the dome
     const uniforms = { ...NEXT };
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT_SKY, fragmentShader: FRAG_SKY(false), side: THREE.BackSide, depthWrite: false, fog: false }));
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT_SKY, fragmentShader: FRAG_SKY(false, dress.sky), side: THREE.BackSide, depthWrite: false, fog: false }));
     this.sky.renderOrder = -10;
     this.sky.frustumCulled = false;
     this.group.add(this.sky);
     // ---- the ground
-    const city = world.def.decor === 'city';
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT_FLOOR, fragmentShader: city ? FRAG_CITY : FRAG_SEA, fog: false, clipping: true }));
+    const floor = dress.floor ?? 'sea';
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT_FLOOR, fragmentShader: FLOORS[floor] || floor || FRAG_SEA, fog: false, clipping: true }));
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.set(cx, y, cz);
-    this.group.add(this.floor);
+    if (floor !== false) this.group.add(this.floor);
     // ---- light. The key light is the sun, or through the blue lens the moon; the other one fills from its own side.
     this.key = new THREE.DirectionalLight(0xffffff, 3);
     this.key.castShadow = true;
@@ -226,7 +293,7 @@ export class NextEnvironment {
   }
 
   bake(app) {
-    this.envs ||= bakeSkies(app);
+    this.envs ||= bakeSkies(app, this.world.dress.sky);
   }
   dispose() {
     for (const e of Object.values(this.envs || {})) e.dispose();
@@ -238,12 +305,14 @@ export class NextEnvironment {
   forMap(mode, camera, t) {
     this.group.visible = true;
     this.sky.visible = this.floor.visible = false;
+    this.world.layers.roofs(false);
     this.mode = mode;
     this.update(0, t, camera);
     NEXT.uHaze.value = 0;
   }
   endMap(mode) {
     this.sky.visible = this.floor.visible = true;
+    this.world.layers.roofs(true);
     this.mode = mode;
     NEXT.uHaze.value = this.haze;
   }
@@ -300,7 +369,7 @@ export class NextEnvironment {
   }
 }
 
-function skyDirs(world) {
+export function skyDirs(world) {
   const m = world.main;
   const yaw0 = Math.atan2(m.thx[0], m.thz[0]);
   const dir = (yaw, el) => new THREE.Vector3(Math.sin(yaw) * Math.cos(el), Math.sin(el), Math.cos(yaw) * Math.cos(el));
@@ -308,8 +377,8 @@ function skyDirs(world) {
 }
 // Far towers, half of each world, thinning out toward the sun and the moon so they set over open water. Part of the course's
 // own batches (world/track.js builds it), so the skyline changes with the lens like everything else.
-export function buildSkyline(world) {
-  const { sunDir, moonDir } = skyDirs(world);
+export function buildSkyline(world, { sunDir, moonDir }) {
+  const dress = world.dress;
   const m = world.main;
   const y = world.floorY;
   let cx = 0, cz = 0;
@@ -320,7 +389,7 @@ export function buildSkyline(world) {
   const rnd = mulberry32((world.def.seed || 1) * 77 + 5);
   let R = 0;
   for (const p of world.paths) for (let i = 0; i < p.N; i += 4) R = Math.max(R, Math.hypot(p.px[i] - cx, p.pz[i] - cz));
-  const city = world.def.decor === 'city';
+  const city = dress.dense;
   const n = city ? 210 : 130;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2 + rnd() * 0.05;

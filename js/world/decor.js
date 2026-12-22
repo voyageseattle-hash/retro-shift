@@ -14,18 +14,22 @@ import { dominoDecor } from './dominoes.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
-const SILENT = new Proxy({}, { get: () => () => {} });
+// A stand-in for a course and its layers that takes every call and builds nothing.
+const NOTHING = new Proxy({}, { get: (_, k) => (k === 'solids' || k === 'signs' ? [] : () => new THREE.Group()) });
+const unbuilt = (world) => Object.create(world, { layers: { value: NOTHING }, group: { value: new THREE.Group() }, animated: { value: [] }, obstacles: { value: [] }, addObstacle: { value: () => ({ root: new THREE.Group() }) } });
 
 export function buildDecor(world) {
   const kind = world.def.decor || 'core';
-  if (kind === 'mobius') return mobiusDecor(world);
   // (a course can bring its own scenery: decor as a function)
   const fn = typeof kind === 'function' ? kind : world.def.decorFn || DECOR[kind] || DECOR.core;
-  // (NEXT GEN courses can stand up their own scenery: next/courses.js. This one still runs, drawing nothing, so the dice
-  // that race code rolls later are where they would have been.)
-  const own = world.dress?.decor;
-  fn(world, own ? SILENT : world.layers, world.main, world.rng);
-  own?.(world, world.layers);
+  const next = world.dress.decor;
+  if (next) {
+    // (traffic draws from the course's dice later on: roll them as often as CLASSIC would, with nothing built)
+    if (world.def.traffic && kind !== 'mobius') fn(unbuilt(world), NOTHING, world.main, world.rng);
+    return next(world, world.layers);
+  }
+  if (kind === 'mobius') return mobiusDecor(world);
+  fn(world, world.layers, world.main, world.rng);
 }
 
 // Positions beside the main road: every `step` samples, at distance `d` to one side.

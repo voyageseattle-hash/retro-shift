@@ -87,6 +87,44 @@ export function nextObstacle(L, { type, w, h, len, mask }, root) {
   });
 }
 
+// The hatch over a secret bore: a heavy six-sided collar and an iris of steel blades with ice between them. Returns the
+// part that turns.
+export function nextDoor(L, r, mask, root) {
+  const K = LOOK[worldOf(mask)];
+  const P = (a, q, z) => [Math.sin(a) * q, Math.cos(a) * q, z];
+  root.add(L.piece(mask, (G) => {
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, b = ((k + 1) / 6) * Math.PI * 2;
+      G.mat(K.skin.map((c) => c * 2.4), 0.26, 0.85, 0, KIND.PANEL, 0.3);
+      G.beam(P(a, r, 0), P(b, r, 0), 0.75, 0.6);
+      G.mat(K.trim, 0.2, 1);
+      G.box(...P(a, r, 0), 1.5, 1.5, 1.6, 0, 0.25);
+      G.mat(K.hot, 0.4, 0, 2.6);
+      for (const z of [-0.62, 0.62]) G.beam(P(a, r * 0.93, z), P(b, r * 0.93, z), 0.07, 0.05);
+    }
+  }));
+  const iris = L.piece(mask, (G) => {
+    const n = 9;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2, z = (k % 3) * 0.09 - 0.09;
+      G.mat(k % 3 === 1 ? [0.02, 0.22, 0.8] : K.trim, k % 3 === 1 ? 0.1 : 0.2, k % 3 === 1 ? 0 : 1, 0, k % 3 === 1 ? KIND.ICE : KIND.PANEL, k * 0.17);
+      // a blade: from the collar in, curving past the middle
+      let p0 = P(a, r * 0.95, z), p1 = P(a + 0.95, r * 0.95, z);
+      for (let q = 1; q <= 5; q++) {
+        const t = q / 5, a2 = a + t * 1.15, c0 = P(a2, r * (0.95 - 0.78 * t), z), c1 = P(a2 + 0.95 * (1 - t * 0.55), r * (0.95 - 0.70 * t), z);
+        G.quad(p0, p1, c1, c0, [0, 0, 1]);
+        G.quad(p0, p1, c1, c0, [0, 0, -1]);
+        p0 = c0;
+        p1 = c1;
+      }
+    }
+    G.mat(K.hot, 0.4, 0, 2.4);
+    for (let k = 0; k < 6; k++) G.beam(P((k / 6) * 6.2832, r * 0.17, 0), P(((k + 1) / 6) * 6.2832, r * 0.17, 0), 0.16, 0.06);
+  });
+  root.add(iris);
+  return iris;
+}
+
 // The gantry an overhead board hangs from: two raked legs and a box truss across the road, the board in a deep housing.
 export function nextGantry(world, path, i, side, { W, H, lift, mid, mask, color, yaw }) {
   const L = world.layers;

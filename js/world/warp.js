@@ -12,10 +12,11 @@
 // A pipe is for everyone (the floor is road for every form, the walls hold only the Blade). A corkscrew holds only the
 // Blade (path.cling); everyone else takes the launcher laid in front of it and flies through the middle of the roll.
 
+import { nextPipe } from '../next/parts.js';
 import * as THREE from '../../vendor/three.js';
 import { M, RED, COLORS } from './shift.js';
 import { smoothstep } from '../core/util.js';
-import { nextPipe, nextScrew } from '../next/routes.js';
+import { nextScrew } from '../next/routes.js';
 
 export const PIPE = 1;
 export const SCREW = 2;
@@ -97,8 +98,8 @@ export function buildWarps(world) {
   const L = world.layers;
   for (const W of world.warps) {
     const P = W.path;
-    if (L.next) (W.kind === PIPE ? nextPipe : nextScrew)(world, P, W);
-    else if (W.kind === PIPE) buildPipe(world, L, P, W);
+    if (W.kind === PIPE) (L.next ? nextPipe : buildPipe)(world, L, P, W);
+    else if (L.next) nextScrew(world, P, W);
     else buildScrew(world, L, P, W);
   }
 }

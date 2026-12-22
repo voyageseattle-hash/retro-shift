@@ -286,7 +286,7 @@ export class Renderer {
     r.toneMappingExposure = on ? 0.9 : 1.05;
     r.shadowMap.enabled = on ? this.quality === 'high' || this.quality === 'medium' : this.preset.shadows > 0;
     this.bloom.threshold = on ? 0.85 : 0.3;
-    this.bloom.radius = on ? 0.62 : 0.35;
+    this.bloom.radius = on ? 0.7 : 0.35;
     const samples = on && this.quality !== 'low' ? 4 : 0;
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
       if (t.samples === samples) continue;
@@ -305,7 +305,7 @@ export class Renderer {
       this.renderPass.scene = scene;
       this.renderPass.camera = views[0].camera;
       // Kept a little under each stage's nominal strength: neon reads better without the haze.
-      this.bloom.strength = this.next ? 0.22 * (bloomStrength / 0.85) : bloomStrength * 1.15;
+      this.bloom.strength = this.next ? 0.27 * (bloomStrength / 0.85) : bloomStrength * 1.15;
       this.applyGrade();
       this.composer.render();
       return;

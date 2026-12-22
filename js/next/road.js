@@ -33,7 +33,7 @@ const BODY = (style) => `
   float side = step(0.0, x);
   #if ${style} == 0
     // composite tarmac: fine stone, darker where the tyres run, a joint every 14 m
-    vec3 tar = vec3(0.050, 0.048, 0.056) * (0.35 + 0.95 * n1.r + 0.9 * (n3.g - 0.5));
+    vec3 tar = vec3(0.066, 0.063, 0.074) * (0.35 + 0.95 * n1.r + 0.9 * (n3.g - 0.5));
     // laid in strips, some newer than others
     float lane = floor((x + hw) / 3.7), bay = floor(s / 14.0 + h11(lane) * 0.0);
     tar *= 0.72 + 0.5 * h11(lane * 7.3 + bay * 1.7);
@@ -43,9 +43,18 @@ const BODY = (style) => `
     tar *= 1.0 - 0.45 * tyre;
     float joint = every(s / 14.0, 0.006);
     diffuseColor.rgb = tar * (1.0 - 0.7 * joint);
+    // cracks sealed with tar: thin, black and smooth, wandering across the strips
+    float near = 1.0 - smoothstep(0.02, 0.10, fwidth(s) + fwidth(x));
+    float crk = texture2D(uNoise, vWP.xz * 0.031 + 0.3).r + 0.05 * (n1.r - 0.5);
+    float seal = smoothstep(0.0045, 0.002, abs(crk - 0.5)) * step(0.52, n2.g * 0.2 + n2.r) * near;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), seal);
     // standing water lies in the low patches, thicker down the middle of each side
     wetness = smoothstep(0.40, 0.56, n2.r + 0.10 * n1.r - 0.02);
-    nRough = mix(0.58 + 0.25 * (n3.r - 0.5), 0.045, wetness);
+    nRough = mix(mix(0.58 + 0.25 * (n3.r - 0.5), 0.22, seal), 0.13, wetness);
+    // stones that catch the light as you pass over them
+    float glint = step(0.985, n3.g) * near * (1.0 - wetness);
+    diffuseColor.rgb += 0.16 * glint;
+    nRough = mix(nRough, 0.18, glint);
     diffuseColor.rgb *= 1.0 - 0.55 * wetness;
     nMetal = 0.0;
     nBump += (viewMatrix * vec4((n3.b - 0.5) * 0.35, 0.0, (n3.a - 0.5) * 0.35, 0.0)).xyz * (1.0 - wetness) * 0.8;
@@ -56,6 +65,10 @@ const BODY = (style) => `
     paint = max(paint, stripe(ax - (hw - 1.62), 0.07));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.62, 0.66), paint * wear);
     nRough = mix(nRough, 0.45, paint * wear);
+    // cat's eyes in the gaps between the dashes
+    vec2 eye = vec2((fract(s / 9.0) - 0.725) * 9.0, ax - hw * 0.5);
+    float cat = smoothstep(0.07, 0.035, length(eye * vec2(0.8, 1.0)));
+    nEmis += (side > 0.5 ? vec3(0.25, 0.62, 1.0) : vec3(1.0, 0.36, 0.22)) * cat * 2.4;
     // kerbs: red and white down the left, blue and white down the right
     float kerb = smoothstep(hw - 1.32, hw - 1.28, ax);
     float blk = every(s / 5.0, 0.5);
@@ -101,6 +114,18 @@ const BODY = (style) => `
   #endif`;
 // The mirror picture (game/reflect.js), smeared down the road the way wet tarmac does and strongest at a low angle.
 const LIGHT = `
+  {
+    // the sun and the moon on wet tarmac: not a disc but a long smear toward you, broken by the grain
+    vec3 V = normalize(cameraPosition - vWP);
+    vec3 R = reflect(-V, normalize(vWN) * (gl_FrontFacing ? 1.0 : -1.0));
+    R.y += (n3.b - 0.5) * 0.10;
+    float lit = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(diffuseColor.rgb, vec3(1.0)) + 1e-3) * 0.9, 0.0, 1.0); // (none in the shade)
+    vec2 as = normalize(uSunDir.xz), am = normalize(uMoonDir.xz), ar = normalize(R.xz);
+    float xs = ar.x * as.y - ar.y * as.x + (n3.a - 0.5) * 0.05, xm = ar.x * am.y - ar.y * am.x + (n3.a - 0.5) * 0.05;
+    float ss = step(0.0, dot(ar, as)) * exp(-xs * xs * 150.0) * exp(-pow(max(abs(R.y - uSunDir.y) - 0.10, 0.0) * 5.0, 2.0));
+    float sm2 = step(0.0, dot(ar, am)) * exp(-xm * xm * 150.0) * exp(-pow(max(abs(R.y - uMoonDir.y) - 0.10, 0.0) * 5.0, 2.0));
+    outgoingLight += (vec3(1.0, 0.36, 0.13) * ss * uSunW + vec3(0.22, 0.52, 1.0) * sm2 * uMoonW) * mix(0.07, 0.42, wetness) * (0.55 + 0.9 * n1.r) * lit;
+  }
   if (uReflK > 0.0) {
     vec2 uv = vRf.xy / vRf.w;
     vec3 V = normalize(cameraPosition - vWP);
@@ -110,7 +135,8 @@ const LIGHT = `
     vec3 rc = vec3(0.0); float w = 0.0;
     for (int i = 0; i < 7; i++) {
       float k = float(i) - 1.5, g = exp(-k * k * 0.16);
-      rc += min(texture2D(uRefl, uv + vec2((h11(float(i) + n3.g) - 0.5) * sm * 0.35, k * sm * 0.33)).rgb, vec3(2.2)) * g; w += g;
+      vec3 tap = texture2D(uRefl, uv + vec2((h11(float(i) + n3.g) - 0.5) * sm * 0.35, k * sm * 0.33)).rgb;
+      rc += tap * min(1.0, 1.1 / max(max(tap.r, max(tap.g, tap.b)), 1e-3)) * g; w += g;
     }
     float near = 1.0 - smoothstep(60.0, 190.0, distance(vWP, cameraPosition));
     outgoingLight += rc / w * fres * near * uReflK * mix(0.42, 1.7, wetness);
@@ -122,7 +148,7 @@ export function roadMaterial(layers, mask) {
   const own = road[wk] ? `{\n${road[wk]}\n}` : ''; // (a course's own surface: next/courses.js)
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
   // (the deck's underside is the slab: the sheet itself is only ever seen from above)
-  patchNext(m, { per: layers.per(mask), key: `road${style}${own && layers.world.def.id}`, neutral: mask === M.ALL, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS + roadPars, body: BODY(style) + '\n' + own, light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 1.0)' });
+  patchNext(m, { per: layers.per(mask), key: `road${style}${own && layers.world.def.id}`, neutral: mask === M.ALL, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS + roadPars, body: BODY(style) + '\n' + own, light: LIGHT, envK: '(uReflK > 0.0 ? 0.20 : 0.45)', specK: '0.06' });
   layers.extra.push({ mask, mat: m });
   return m;
 }
@@ -130,6 +156,9 @@ export function roadMaterial(layers, mask) {
 export function buildNextRoads(world) {
   if (world.def.noRoads) return;
   const L = world.layers;
+  const dress = world.dress;
+  const lamps = (i) => (typeof dress.lamps === 'function' ? dress.lamps(world, i) : dress.lamps !== false);
+  const piers = world.def.noPylons ? false : dress.columns ?? true;
   const sheets = new Map(); // `${mask}|${chunk}` -> arrays
   const V = () => new THREE.Vector3();
   for (const path of world.paths) {
@@ -220,14 +249,15 @@ export function buildNextRoads(world) {
       }
       const bent = path.warpK?.[i] > 0;
       // ---- columns down to the ground
-      if (i % 18 === 0 && mid.y - world.floorY > 6 && !world.def.noPylons && world.dress.columns !== false && !bent) {
+      if (i % 18 === 0 && mid.y - world.floorY > 6 && piers && !bent) {
         // (the ground is there in every world, so the columns are neutral)
         const under = world.paths.some((p2) => p2 !== path && near(p2, mid, p2.halfW + 2, mid.y - 2));
-        if (!under) column(L.g(M.ALL, mid.x, mid.z), path, i, mid, world.floorY, hw);
+        if (piers === 'keel') keel(L.g(M.ALL, mid.x, mid.z), path, i, mid, hw);
+        else if (!under) column(L.g(M.ALL, mid.x, mid.z), path, i, mid, world.floorY, hw);
       }
       // ---- lamp standards, turn about, leaning over the main road
       const every = Math.max(8, Math.round(42 / path.ds));
-      if (main && mask === M.ALL && world.dress.lamps !== false && i % every === every >> 1 && !bent) {
+      if (main && mask === M.ALL && i % every === every >> 1 && !bent && lamps(i)) {
         const s = Math.floor(i / every) % 2 ? 1 : -1;
         const clear = !world.paths.some((p2) => p2 !== path && near(p2, path.point(i, s * (hw + 1), 0, V()), p2.halfW + 3, -1e9)) && (s < 0 ? path.railL[i] : path.railR[i]);
         if (clear) lamp(L.g(M.ALL, mid.x, mid.z), path, i, s, hw);
@@ -282,6 +312,28 @@ function column(G, path, i, p, floorY, hw) {
   }
 }
 
+// A road with nothing under it rides on these: a finned pod with its drive burning downward.
+function keel(G, path, i, p, hw) {
+  const yaw = Math.atan2(path.thx[i], path.thz[i]);
+  const y = p.y - 1.5;
+  const out = [[hw * 0.5, -1.2], [hw * 0.5, 1.2], [hw * 0.36, 2.6], [-hw * 0.36, 2.6], [-hw * 0.5, 1.2], [-hw * 0.5, -1.2], [-hw * 0.36, -2.6], [hw * 0.36, -2.6]];
+  G.mat([0.13, 0.13, 0.15], 0.3, 0.85, 0, KIND.PANEL, (i * 0.137) % 1);
+  G.prism(p.x, p.z, out, y - 4.2, y + 0.1, { s0: 0.34, s1: 1, a0: yaw });
+  G.mat(LOOK.all.trim, 0.25, 1);
+  G.prism(p.x, p.z, out, y - 4.9, y - 4.1, { s0: 0.30, s1: 0.38, a0: yaw });
+  for (const s of [-1, 1]) {
+    const rx = path.rightX(i) * s, rz = path.rightZ(i) * s;
+    G.beam([p.x + rx * 1.4, y - 3.6, p.z + rz * 1.4], [p.x + rx * hw * 0.95, y + 0.4, p.z + rz * hw * 0.95], 0.3, 0.7);
+    G.mat(s < 0 ? LOOK.red.light : LOOK.blue.light, 0.4, 0, 3.2);
+    G.beam([p.x + rx * 1.5, y - 3.2, p.z + rz * 1.5], [p.x + rx * hw * 0.9, y + 0.1, p.z + rz * hw * 0.9], 0.34, 0.08);
+    G.mat(LOOK.all.trim, 0.25, 1);
+  }
+  G.mat([0.8, 0.72, 1], 0.4, 0, 3.4);
+  G.prism(p.x, p.z, out, y - 5.2, y - 4.9, { s0: 0.26, s1: 0.28, a0: yaw });
+  G.halo([p.x, y - 5.4, p.z], 5, [0.42, 0.34, 0.62]);
+  G.shaft([p.x, y - 5.2, p.z], [p.x, y - 20, p.z], 3.4, [0.13, 0.10, 0.2]);
+}
+
 function lamp(G, path, i, s, hw) {
   const P = (lat, y) => arr(path.wpoint(i, s * lat, y, new THREE.Vector3()));
   G.mat([0.05, 0.05, 0.06], 0.35, 0.9);
@@ -291,5 +343,48 @@ function lamp(G, path, i, s, hw) {
   G.beam(P(hw + 0.72, 1.4), P(hw + 0.86, 4.0), 0.04, 0.06);
   G.mat([1, 0.86, 0.7], 0.4, 0, 3.5);
   G.beam(P(hw - 0.75, 7.72), P(hw - 2.6, 8.17), 0.05, 0.16);
+  // what it does to the air and the road under it
+  G.halo(P(hw - 1.7, 7.9), 2.7, [0.46, 0.34, 0.25]);
+  G.shaft(P(hw - 1.7, 7.9), P(hw - 3.4, 0.05), 4.6, [0.115, 0.088, 0.07]);
+  const c = path.wpoint(i, s * (hw - 3.6), 0.05, new THREE.Vector3());
+  const u = path.wpoint(i, s * (hw - 2.6), 0.05, new THREE.Vector3()).sub(c), v = path.wpoint(i + 1, s * (hw - 3.6), 0.05, new THREE.Vector3()).sub(c).normalize();
+  G.pool(arr(c), arr(u), arr(v), 3.5, [0.20, 0.15, 0.115], 2.0);
+}
+// A flooded stretch: a sheet of moving water over the tarmac, throwing the city back.
+const WATER = `
+  vec2 wv = (texture2D(uNoise, vWP.xz * 0.05 + uTime * vec2(0.05, 0.03)).ba - 0.5) + (texture2D(uNoise, vWP.xz * 0.17 - uTime * vec2(0.07, -0.06)).ba - 0.5) * 0.7;
+  vec4 n3 = vec4(0.5, 0.5, 0.5 + wv * 0.55);
+  vec3 n1 = texture2D(uNoise, vWP.xz * 0.21).rgb;
+  wetness = 1.0;
+  if (min(vR.x, vR.z - vR.x) < 5.0 * n1.r) discard;
+  float side = step(0.0, vR.y);
+  diffuseColor.rgb = vec3(0.010, 0.030, 0.050);
+  nRough = 0.05; nMetal = 0.0;
+  nBump += (viewMatrix * vec4(wv.x, 0.0, wv.y, 0.0)).xyz * 0.55;
+  float crest = smoothstep(0.16, 0.34, length(wv));
+  nEmis += (side > 0.5 ? vec3(0.02, 0.20, 0.55) : vec3(0.55, 0.06, 0.05)) * crest * 0.9 + (side > 0.5 ? vec3(0.004, 0.035, 0.085) : vec3(0.070, 0.010, 0.014));`;
+export function nextWater(world, w) {
+  const L = world.layers, main = world.main;
+  const i0 = main.index(w.at), n = Math.round(w.len / main.ds);
+  const P = [], N = [], A = [], up = new THREE.Vector3(), q = new THREE.Vector3();
+  const COLS = 6, len = n * main.ds;
+  for (let k = 0; k < n; k++) for (let c = 0; c < COLS; c++) for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) {
+    const i = main.wrap(i0 + k + a), x = (-1 + (2 * (c + b)) / COLS) * (main.halfW - 0.1);
+    main.wpoint(i, x, 0.05, q);
+    up.set(main.nx[i], main.ny[i], main.nz[i]);
+    P.push(q.x, q.y, q.z);
+    N.push(up.x, up.y, up.z);
+    A.push((k + a) * main.ds, x, len, main.halfW);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('aR', new THREE.Float32BufferAttribute(A, 4));
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.1, metalness: 0 });
+  patchNext(m, { per: L.per(M.ALL), key: 'water', neutral: true, uniforms: REFL, vertPars: VPARS, vert: 'vR = aR; vRf = uReflM * vec4(vWP, 1.0);', pars: PARS, body: WATER, light: LIGHT.replace('mix(0.42, 1.7, wetness)', '3.2').replace('0.07 + 0.93', '0.16 + 0.84'), envK: '(uReflK > 0.0 ? 0.55 : 1.0)', specK: '0.3' });
+  L.extra.push({ mask: M.ALL, mat: m });
+  const o = new THREE.Mesh(g, m);
+  o.receiveShadow = true;
+  world.group.add(o);
 }
 void solidIn; void RED; void BLUE; void sub; void norm; void cross;
