@@ -193,6 +193,24 @@ export function foldedTower(S, mask, x, y0, z, w, h, d, top, far) {
   }
 }
 
+// The row houses a lens-only road hides over (world/covers.js): a terrace, each house with its own folded roof.
+function terrace(L, mask, x, y0, z, w, h, d, yaw) {
+  const wk = worldOf(mask), G = L.g(mask, x, z), seed = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43.7) % 1;
+  const e = Math.min(3.2, h * 0.3), D = d / 2, W = w / 2;
+  const at = (a, y, b) => { const [p, q] = spin([a, b], yaw); return [x + p, y0 + y, z + q]; };
+  G.mat(LOOK[wk].skin, wk === 'red' ? 0.42 : 0.3, 0.75, 0, FACADE[wk], seed, h);
+  G.prism(x, z, rectOut(w - 0.6, d - 0.3), y0, y0 + h - e, { a0: yaw, cap: false });
+  G.mat(PAPER[wk], 0.5, 0.15, 0, KIND.PLAIN, seed);
+  for (const s of [-1, 1]) facet(G, x, z, y0, at(s * W, h - e, -D), at(s * W, h - e, D), at(s * W, h - 0.2, 0));
+  for (const s of [-1, 1]) {
+    G.mat(s < 0 ? FOIL[wk] : PAPER[wk], s < 0 ? 0.3 : 0.45, s < 0 ? 1 : 0.2);
+    facet(G, x, z, y0, at(-W, h - e, s * D), at(W, h - e, s * D), at(W, h - 0.2, 0), at(-W, h - 0.2, 0));
+  }
+  G.mat(LOOK[wk].hot, 0.4, 0, 1.8);
+  for (const s of [-1, 1]) G.beam(at(s * W, h - e, -D), at(s * W, h - 0.2, 0), 0.07);
+  for (const s of [-1, 1]) G.beam(at(s * W, h - e, D), at(s * W, h - 0.2, 0), 0.07);
+}
+
 // ------------------------------------------------------------------ districts
 // One district's batch: the calls dreamcity.js makes on its own Layers, kept to a mesh for each world in it.
 export class District {
@@ -270,8 +288,8 @@ const SHEET = ({ X0, Z0, marks }) => `
   diffuseColor.rgb = mix(diffuseColor.rgb, foil * 2.2 + 0.05, crease * 0.8);
   // the avenues: wet, with a kerb of light and traffic on them
   float wet = smoothstep(0.42, 0.55, n1.r);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.021, 0.027) * (0.6 + n2.r), road);
-  nRough = mix(nRough, mix(0.5, 0.09, wet), road); nMetal = mix(nMetal, 0.0, road);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.034, 0.032, 0.044) * (0.6 + n2.r), road);
+  nRough = mix(nRough, mix(0.55, 0.24, wet), road); nMetal = mix(nMetal, 0.0, road);
   float kerb = 1.0 - smoothstep(0.05, 0.05 + fwidth(st) + 0.06, abs(st - 5.25));
   vec3 kc = q.x < q.y ? vec3(1.0, 0.07, 0.05) : vec3(0.03, 0.30, 1.0);
   nEmis += kc * kerb * 1.1 * mix(1.0, 0.45, far);
@@ -297,6 +315,9 @@ const SHEET = ({ X0, Z0, marks }) => `
 
 export function layGround(world, L, o) {
   const { X0, X1, Z0, Z1, y0 } = o;
+  // (from here on the course's plain towers are paper ones too)
+  const kit = L.tower;
+  L.tower = (mask, x, y, z, w, h, d, yaw = 0, color = null) => (Math.min(w, d) < 2 ? kit.call(L, mask, x, y, z, w, h, d, yaw, color) : terrace(L, mask, x, y, z, w, h, d, yaw));
   const pos = [], nor = [];
   const strip = (a, b, c, d, n) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); nor.push(...n); } };
   const DZ = 8;
@@ -348,7 +369,7 @@ export function paperLanterns(world, L, spots, rng) {
     const n = 12, prof = [[-1.5, 0.45], [-0.8, 1.1], [0, 1.3], [0.8, 1.1], [1.5, 0.45]];
     const at = (k, [h, r]) => { const a = (k / n) * TAU, q = r * (k % 2 ? 0.86 : 1) * s; return [x + Math.cos(a) * q, y + h * s, z + Math.sin(a) * q]; };
     for (let i = 0; i < prof.length - 1; i++) for (let k = 0; k < n; k++) {
-      G.mat(wk === 'red' ? [1, 0.13, 0.035] : [0.05, 0.33, 1], 0.5, 0, i === 1 || i === 2 ? 0.95 : 0.55, KIND.PLAIN);
+      G.mat(wk === 'red' ? [0.9, 0.07, 0.018] : [0.012, 0.16, 0.85], 0.6, 0, (i === 1 || i === 2 ? 1.0 : 0.4) * (k % 2 ? 0.55 : 1.15), KIND.PLAIN);
       facet(G, x, z, y, at(k, prof[i]), at((k + 1) % n, prof[i]), at((k + 1) % n, prof[i + 1]), at(k, prof[i + 1]));
     }
     G.mat(FOIL[wk], 0.25, 1);
@@ -483,7 +504,11 @@ const CLOUD = `
     vec3 warm = mix(vec3(0.09, 0.008, 0.035), vec3(0.95, 0.20, 0.09), lit * smoothstep(0.35, 0.65, a));
     vec3 cool = mix(vec3(0.006, 0.018, 0.075), vec3(0.09, 0.32, 0.85), lit * smoothstep(0.35, 0.65, a));
     vec3 c = mix(warm, cool, k) * 0.62;
-    gl_FragColor = vec4(mix(c, haze(V), 1.0 - exp(-dist * 0.0011)), 1.0);
+    // (straight down there's no one direction for the distance to take its colour from)
+    float down = smoothstep(0.12, 0.6, -V.y);
+    vec3 deep = (vec3(0.30, 0.030, 0.045) * uSunW + vec3(0.012, 0.075, 0.30) * uMoonW) / max(uSunW + uMoonW, 0.5);
+    c = mix(c, mix(warm * uSunW, cool * uMoonW, uSunW > 0.5 && uMoonW > 0.5 ? 0.5 : uMoonW) * 0.62, down);
+    gl_FragColor = vec4(mix(c, mix(haze(V), deep, down), 1.0 - exp(-dist * 0.00035)), 1.0);
   }`;
 
 // ------------------------------------------------------------------ shadows and culling on a sheet that bends
@@ -561,7 +586,7 @@ const ROAD = `
     float leaf = mix(0.42, 0.18 + 0.75 * t2 * t2, near);
     diffuseColor.rgb = mix(diffuseColor.rgb, hue * leaf + 0.012, body);
     nMetal = mix(nMetal, 0.82, body);
-    nRough = mix(nRough, 0.24 + 0.16 * n3.r, body);
+    nRough = mix(nRough, 0.30 + 0.20 * t1 + 0.12 * n3.r, body);
     nBump += (viewMatrix * vec4(t1 - 0.5, 0.0, t2 - 0.5, 0.0)).xyz * 0.30 * body * near;
     float e = min(min(f.x, 1.0 - f.x), min(min(f.y, 1.0 - f.y), abs(dg) * 0.707));
     float cr = (1.0 - smoothstep(0.004, 0.022, e)) * near * body;
