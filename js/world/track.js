@@ -1411,6 +1411,7 @@ export class TrackWorld {
     for (const fn of this.animated) fn(t, dt);
     runFold(this, dt, t, mode);
     this.layers.update(dt, mode, t);
+    this.dress.update?.(this, t, dt, mode);
   }
 }
 

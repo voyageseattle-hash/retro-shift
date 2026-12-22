@@ -10,10 +10,11 @@ export class NextStudio {
     this.scene = scene;
     // (the title's course may be waiting behind the garage: it gets its own sky back)
     const was = [NEXT.uSunDir, NEXT.uMoonDir, NEXT.uLensA, NEXT.uLensB].map((u) => [u, u.value.clone()]);
-    const haze = NEXT.uHaze.value, wave = WAVE.uWaveR.value;
+    const haze = NEXT.uHaze.value, space = NEXT.uSpace.value, wave = WAVE.uWaveR.value;
     this.restore = () => {
       for (const [u, v] of was) u.value.copy(v);
       NEXT.uHaze.value = haze;
+      NEXT.uSpace.value = space;
       WAVE.uWaveR.value = wave;
     };
     scene.userData.next = true;
@@ -23,7 +24,7 @@ export class NextStudio {
     NEXT.uSunDir.value.set(-0.62, 0.16, -0.77).normalize();
     NEXT.uMoonDir.value.set(0.62, 0.27, -0.74).normalize();
     NEXT.uSunW.value = NEXT.uMoonW.value = 1;
-    NEXT.uHaze.value = 0;
+    NEXT.uHaze.value = NEXT.uSpace.value = 0;
     WAVE.uWaveR.value = 1e7;
     this.key = new THREE.DirectionalLight(0xffffff, 3);
     this.fill = new THREE.DirectionalLight(0xffffff, 2);

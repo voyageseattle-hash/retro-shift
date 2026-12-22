@@ -128,6 +128,8 @@ export function roadMaterial(layers, mask) {
 export function buildNextRoads(world) {
   if (world.def.noRoads) return;
   const L = world.layers;
+  const dress = world.dress;
+  const piers = world.def.noPylons ? false : dress.columns ?? true;
   const sheets = new Map(); // `${mask}|${chunk}` -> arrays
   const V = () => new THREE.Vector3();
   for (const path of world.paths) {
@@ -218,14 +220,15 @@ export function buildNextRoads(world) {
       }
       const bent = path.warpK?.[i] > 0;
       // ---- columns down to the ground
-      if (i % 18 === 0 && mid.y - world.floorY > 6 && !world.def.noPylons && !bent) {
+      if (i % 18 === 0 && mid.y - world.floorY > 6 && piers && !bent) {
         // (the ground is there in every world, so the columns are neutral)
         const under = world.paths.some((p2) => p2 !== path && near(p2, mid, p2.halfW + 2, mid.y - 2));
-        if (!under) column(L.g(M.ALL, mid.x, mid.z), path, i, mid, world.floorY, hw);
+        if (piers === 'keel') keel(L.g(M.ALL, mid.x, mid.z), path, i, mid, hw);
+        else if (!under) column(L.g(M.ALL, mid.x, mid.z), path, i, mid, world.floorY, hw);
       }
       // ---- lamp standards, turn about, leaning over the main road
       const every = Math.max(8, Math.round(42 / path.ds));
-      if (main && mask === M.ALL && i % every === every >> 1 && !bent) {
+      if (main && mask === M.ALL && i % every === every >> 1 && !bent && !dress.indoors?.(world, i)) {
         const s = Math.floor(i / every) % 2 ? 1 : -1;
         const clear = !world.paths.some((p2) => p2 !== path && near(p2, path.point(i, s * (hw + 1), 0, V()), p2.halfW + 3, -1e9)) && (s < 0 ? path.railL[i] : path.railR[i]);
         if (clear) lamp(L.g(M.ALL, mid.x, mid.z), path, i, s, hw);
@@ -280,6 +283,28 @@ function column(G, path, i, p, floorY, hw) {
   }
 }
 
+// A road with nothing under it rides on these: a finned pod with its drive burning downward.
+function keel(G, path, i, p, hw) {
+  const yaw = Math.atan2(path.thx[i], path.thz[i]);
+  const y = p.y - 1.5;
+  const out = [[hw * 0.5, -1.2], [hw * 0.5, 1.2], [hw * 0.36, 2.6], [-hw * 0.36, 2.6], [-hw * 0.5, 1.2], [-hw * 0.5, -1.2], [-hw * 0.36, -2.6], [hw * 0.36, -2.6]];
+  G.mat([0.13, 0.13, 0.15], 0.3, 0.85, 0, KIND.PANEL, (i * 0.137) % 1);
+  G.prism(p.x, p.z, out, y - 4.2, y + 0.1, { s0: 0.34, s1: 1, a0: yaw });
+  G.mat(LOOK.all.trim, 0.25, 1);
+  G.prism(p.x, p.z, out, y - 4.9, y - 4.1, { s0: 0.30, s1: 0.38, a0: yaw });
+  for (const s of [-1, 1]) {
+    const rx = path.rightX(i) * s, rz = path.rightZ(i) * s;
+    G.beam([p.x + rx * 1.4, y - 3.6, p.z + rz * 1.4], [p.x + rx * hw * 0.95, y + 0.4, p.z + rz * hw * 0.95], 0.3, 0.7);
+    G.mat(s < 0 ? LOOK.red.light : LOOK.blue.light, 0.4, 0, 3.2);
+    G.beam([p.x + rx * 1.5, y - 3.2, p.z + rz * 1.5], [p.x + rx * hw * 0.9, y + 0.1, p.z + rz * hw * 0.9], 0.34, 0.08);
+    G.mat(LOOK.all.trim, 0.25, 1);
+  }
+  G.mat([0.8, 0.72, 1], 0.4, 0, 3.4);
+  G.prism(p.x, p.z, out, y - 5.2, y - 4.9, { s0: 0.26, s1: 0.28, a0: yaw });
+  G.halo([p.x, y - 5.4, p.z], 5, [0.42, 0.34, 0.62]);
+  G.shaft([p.x, y - 5.2, p.z], [p.x, y - 20, p.z], 3.4, [0.13, 0.10, 0.2]);
+}
+
 function lamp(G, path, i, s, hw) {
   const P = (lat, y) => arr(path.wpoint(i, s * lat, y, new THREE.Vector3()));
   G.mat([0.05, 0.05, 0.06], 0.35, 0.9);
@@ -289,5 +314,11 @@ function lamp(G, path, i, s, hw) {
   G.beam(P(hw + 0.72, 1.4), P(hw + 0.86, 4.0), 0.04, 0.06);
   G.mat([1, 0.86, 0.7], 0.4, 0, 3.5);
   G.beam(P(hw - 0.75, 7.72), P(hw - 2.6, 8.17), 0.05, 0.16);
+  // what it does to the air and the road under it
+  G.halo(P(hw - 1.7, 7.9), 3.0, [0.62, 0.46, 0.34]);
+  G.shaft(P(hw - 1.7, 7.9), P(hw - 3.4, 0.05), 4.6, [0.115, 0.088, 0.07]);
+  const c = path.wpoint(i, s * (hw - 3.6), 0.05, new THREE.Vector3());
+  const u = path.wpoint(i, s * (hw - 2.6), 0.05, new THREE.Vector3()).sub(c), v = path.wpoint(i + 1, s * (hw - 3.6), 0.05, new THREE.Vector3()).sub(c).normalize();
+  G.pool(arr(c), arr(u), arr(v), 3.5, [0.20, 0.15, 0.115], 2.0);
 }
 void solidIn; void RED; void BLUE; void sub; void norm; void cross;

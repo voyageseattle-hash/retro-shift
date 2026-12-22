@@ -3,9 +3,10 @@
 // ghosts and rivals don't care which one you're looking at.
 
 import { storage } from '../core/util.js';
+import { DRESS } from './courses.js';
 
-// Courses that have been dressed for NEXT GEN. The rest race in CLASSIC whatever the setting says.
-export const NEXT_COURSES = ['core', 'city'];
+// Courses that have been dressed for NEXT GEN (js/next/courses.js). The rest race in CLASSIC whatever the setting says.
+export const NEXT_COURSES = Object.keys(DRESS);
 
 const forced = new URLSearchParams(location.search).get('style'); // ?style=next or ?style=classic, for side-by-sides
 

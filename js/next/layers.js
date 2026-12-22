@@ -11,6 +11,7 @@ import { WAVE } from '../world/fx.js';
 import { Geo, LOOK, redTower, blueTower, chamfered, arr } from './geo.js';
 import { NEXT, KIND, LENS_TINT, uberMaterial, noiseTexture } from './shade.js';
 import { buildAds } from './ads.js';
+import { glowMesh } from './glow.js';
 
 const _c = new THREE.Color(), _u = new THREE.Vector3(), _v = new THREE.Vector3();
 const CELL = 220; // metres: pieces are drawn in map squares, so what's behind you costs nothing
@@ -50,14 +51,22 @@ export class NextLayers extends Layers {
     return m;
   }
   // The builder for a world at a place.
-  g(mask, x = 0, z = 0) {
-    const key = `${mask}|${Math.floor(x / CELL)}|${Math.floor(z / CELL)}`;
+  g(mask, x = 0, z = 0, roof = false) {
+    const key = `${mask}|${Math.floor(x / CELL)}|${Math.floor(z / CELL)}|${roof ? 1 : 0}`;
     let g = this.geos.get(key);
     if (!g) {
       this.geos.set(key, (g = new Geo()));
       g.mask = mask;
+      g.roof = roof;
     }
     return g;
+  }
+  roofs(on) {
+    for (const o of this.meshes) if (o.userData.roof) o.visible = on;
+  }
+  // The same, for what covers a road (a tunnel): left off the mini map's picture, or it would hide the road there.
+  roof(mask, x, z) {
+    return this.g(mask, x, z, true);
   }
   // A mesh outside the batch (a moving block): fill(Geo) draws it.
   piece(mask, fill) {
@@ -212,10 +221,13 @@ export class NextLayers extends Layers {
     this.meshes = [];
     this.neutral = [];
     buildAds(this);
+    const air = new Map();
     for (const G of this.geos.values()) {
+      if (G.air.length) air.set(G.mask, (air.get(G.mask) || []).concat(G.air));
       if (!G.n) continue;
       const o = new THREE.Mesh(G.buffer(), this.mat(G.mask));
       o.userData.mask = G.mask;
+      o.userData.roof = G.roof;
       o.castShadow = o.receiveShadow = true;
       o.matrixAutoUpdate = false;
       this.count += G.n / 3;
@@ -223,6 +235,11 @@ export class NextLayers extends Layers {
       this.group.add(o);
     }
     this.geos.clear();
+    for (const [mask, list] of air) {
+      const o = glowMesh(list, mask, this.per(mask));
+      this.extra.push({ mask, mat: o.material });
+      this.group.add(o);
+    }
     // (what was asked of the old batches, by code that hasn't been dressed yet, still draws)
     const g = super.build();
     this.neutral = [];
