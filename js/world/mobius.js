@@ -103,8 +103,9 @@ export class Mobius {
   }
 
   // Where a point of the flat course is drawn. Sets this.rho and this.pitch for whoever wants the frame too.
-  mapXYZ(x, y, z, out) {
-    const k = this.kind[this.near(x, y, z)];
+  // (kind: which way it's drawn, when whoever asks knows which road it belongs to)
+  mapXYZ(x, y, z, out, kind = -1) {
+    const k = kind < 0 ? this.kind[this.near(x, y, z)] : kind;
     this.pitch = 0;
     if (k === IDENT) {
       this.rho = 0;
@@ -146,9 +147,9 @@ export class Mobius {
   }
 
   // The same for vertices with a normal after each position (NEXT GEN's solids, next/geo.js): n of them, `stride` apart.
-  mapGeo(a, n, stride) {
+  mapGeo(a, n, stride, kind = -1) {
     for (let k = 0, o = 0; k < n; k++, o += stride) {
-      this.mapXYZ(a[o], a[o + 1], a[o + 2], _v);
+      this.mapXYZ(a[o], a[o + 1], a[o + 2], _v, kind);
       a[o] = _v.x;
       a[o + 1] = _v.y;
       a[o + 2] = _v.z;

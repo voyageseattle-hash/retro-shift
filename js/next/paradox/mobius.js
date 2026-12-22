@@ -1,7 +1,7 @@
 // MÖBIUS STRIP in NEXT GEN (what each entry does: next/courses.js). The course's one idea is a ribbon with a half twist,
 // and here the ribbon is a real one: satin, with an edge of light. The road is woven from it, the gates and the stitching
 // beside the road are cut from it, great loops of it hang over (and under) each lobe, a band of it goes round the horizon
-// with three half twists, and a ∞ of it stands ahead of the line. There's no ground. The sky is the same below as above,
+// with seven half twists, and a ∞ of it stands ahead of the line. There's no ground. The sky is the same below as above,
 // and every tower on the skyline has its twin hanging from its foot, so neither side of the strip is the underside.
 //
 // (How the strip is drawn turned over: world/mobius.js. What's built here on the wings and in the sky is placed where it's
@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 // The sheen: bands that run the length of the ribbon and slide across it as it turns to you.
 const SHEEN = `
   float sheen(float f, float along, float across, float facing){
-    return 6.0 * f + 3.2 * facing + across * 1.4 + along * 0.045 + 0.9 * sin(along * 0.09 + across * 2.3 + uTime * 0.4) - uTime * 0.4;
+    return 6.0 * f + 3.2 * facing + across * 1.9 + along * 0.06 + 0.9 * sin(along * 0.09 + across * 2.3 + uTime * 0.4) - uTime * 0.4;
   }
   // red, magenta, violet, blue
   vec3 silk(float k){
@@ -31,8 +31,8 @@ const SHEEN = `
   }`;
 // (aU: metres along, -1..1 across, a phase; aM.z: light, for the ribbon's edges)
 const SATIN = {
-  red: 'vec3 c = mix(vec3(0.62, 0.008, 0.02), vec3(1.0, 0.22, 0.03), w * w);',
-  blue: 'vec3 c = mix(vec3(0.006, 0.07, 0.72), vec3(0.06, 0.62, 1.0), w * w);',
+  red: 'vec3 c = mix(vec3(0.42, 0.004, 0.05), vec3(1.0, 0.03, 0.03), smoothstep(0.0, 0.5, w)); c = mix(c, vec3(1.0, 0.34, 0.05), smoothstep(0.55, 1.0, w));',
+  blue: 'vec3 c = mix(vec3(0.05, 0.02, 0.60), vec3(0.01, 0.16, 1.0), smoothstep(0.0, 0.5, w)); c = mix(c, vec3(0.08, 0.75, 1.0), smoothstep(0.55, 1.0, w));',
   all: 'vec3 c = lensLight(silk(clamp(vS.z + (w - 0.5) * 0.45, 0.0, 1.0)));',
 };
 function satinMaterial(L, mask) {
@@ -46,7 +46,7 @@ function satinMaterial(L, mask) {
       if (vM.z > 0.0) { nEmis += vColor.rgb * vM.z; diffuseColor.rgb = vec3(0.02); }
       else {
         vec3 E = normalize(cameraPosition - vWP), wn = normalize(vWN);
-        float nv = dot(wn, E), f = pow(1.0 - abs(nv), 1.5);
+        float nv = dot(wn, E), f = pow(clamp(1.0 - abs(nv), 0.0, 1.0), 1.5);
         float ph = sheen(f, vS.x, vS.y, nv);
         float w = 0.5 + 0.5 * sin(ph);
         ${SATIN[wk]}
@@ -56,7 +56,10 @@ function satinMaterial(L, mask) {
         float hem = smoothstep(0.80, 0.82, abs(vS.y)) * (1.0 - smoothstep(0.95, 0.97, abs(vS.y)));
         diffuseColor.rgb = c * (0.55 + 0.5 * w) * (0.8 + 0.3 * thread) * (1.0 - 0.45 * hem);
         nRough = 0.24 + 0.16 * thread; nMetal = 0.82;
-        nEmis += c * (0.035 + 0.30 * f * w + 0.05 * w);
+        // satin's bright fold, sliding across as the ribbon turns to you
+        float c0 = clamp(1.9 * nv  - 0.7 + 0.4 * sin(vS.x * 0.06), -0.8, 0.8);
+        float fold = exp(-(vS.y - c0) * (vS.y - c0) * 17.0);
+        nEmis += c * (0.04 + 0.30 * f * w + 0.08 * w + 0.55 * fold * (0.3 + 0.7 * w));
       }`,
   });
   L.extra.push({ mask, mat: m });
@@ -130,7 +133,16 @@ function decor(world) {
   };
 
   // ---- the gates: a ring of ribbon round the whole strip with a half twist in it, red over the top, blue underneath
-  const arch = (i, mask, r, width) => L.hoop(mask, m.point(m.wrap(i), 0, 0), right(i), UP, r, width, 36, null, Math.PI, 0);
+  // (near the straight, a plain arch over each lap's road, which bend into one ring. Each is bent as its own road is: the
+  // tall ones at the barrel's mouth reach up to the other pass, and would be taken for a part of it.)
+  const arches = new Map([[M.R, new Geo()], [M.B, new Geo()]]);
+  const arch = (i, mask, r, width) => {
+    const G = arches.get(mask), n0 = G.n;
+    L.g = () => G;
+    L.hoop(mask, m.point(m.wrap(i), 0, 0), right(i), UP, r, width, 36, null, Math.PI, 0);
+    delete L.g;
+    mob.mapGeo(G.a.subarray(n0 * STRIDE), G.n - n0, STRIDE, mob.kind[m.wrap(i)]);
+  };
   let g = 0;
   for (let i = 0; i < half; i++) {
     const twist = mob.kind[i] >= 2;
@@ -217,6 +229,19 @@ function decor(world) {
     both(c, 56, bandAt(c, 9, 3, V(Math.cos(a), 0, Math.sin(a)), UP, 56), { thick: 0.18 });
   }
 
+  // ---- streamers: long ribbons flying over the course, and the same again under it, turning over once on their way
+  for (let k = 0; k < 10; k++) {
+    const y = k % 2 ? -1 : 1, red = (k >> 1) % 2 === 0, a = k * 0.63 + 0.2, len = 1150 + (k % 3) * 260;
+    const off = ((k >> 1) - 2) * 210, dx = Math.sin(a), dz = Math.cos(a), lift = 150 + (k % 5) * 34;
+    const st = (q) => {
+      const u = q / 90 - 0.5, sway = Math.sin(u * 5 + k) * 70, tw = u * Math.PI * 1.5 + k;
+      const c = [cx + dx * u * len + dz * (off + sway), y * (lift + 60 * Math.sin(u * 4 + k * 2) - 220 * u * u), cz + dz * u * len - dx * (off + sway)];
+      const w = 0.4 + 15 * Math.max(0, 1 - (2 * u) ** 6);
+      return { c, d: [dz * Math.cos(tw) * w, Math.sin(tw) * w, -dx * Math.cos(tw) * w] };
+    };
+    ribbon(bin(red ? M.R : M.B, cx, cz), 90, st, { light: red ? RL : BL, thick: 0.4, glow: 1.8 });
+  }
+
   // ---- the skyline: towers of both worlds, each with its twin hanging from its foot, so there's one for each side
   const rnd = mulberry32(4242);
   let R = 0;
@@ -234,8 +259,10 @@ function decor(world) {
     (red ? redTower : blueTower)(G, x, 1.5, z, w, h, w, yaw, seed);
     // the collar the two are joined at
     const K = red ? LOOK.red : LOOK.blue;
-    G.mat(K.hot, 0.4, 0, 2.6);
-    G.box(x, 0.75, z, w * 1.5, 1.5, w * 1.5, yaw, 0.4);
+    G.mat(K.trim, 0.3, 0.95);
+    G.box(x, 0.75, z, w * 1.4, 1.5, w * 1.4, yaw, 0.4);
+    G.mat(K.light, 0.4, 0, 1.6);
+    G.box(x, 0.75, z, w * 1.42, 0.35, w * 1.42, yaw, 0.02);
     const n = G.n, a0 = G.a.slice(0, n * STRIDE);
     for (let q = 0; q < n; q += 3) for (const e of [0, 2, 1]) {
       const o = (q + e) * STRIDE;
@@ -253,6 +280,7 @@ function decor(world) {
     return o;
   };
   for (const [mask, list] of solid) for (const G of list) put(G, mask, L.mat(mask)).castShadow = false;
+  for (const [mask, G] of arches) put(G, mask, L.mat(mask));
   const mats = new Map();
   for (const G of bins.values()) {
     if (!G.n) continue;
@@ -342,7 +370,7 @@ function env(E, world) {
     dome.geometry.dispose();
   };
 
-  // ---- the horizon: a band with three half twists, one side and one edge, like the road
+  // ---- the horizon: a band with seven half twists, one side and one edge, like the road
   const mat = satinMaterial(L, M.ALL);
   const mesh = (G) => {
     const o = new THREE.Mesh(G.buffer(), mat);
@@ -352,8 +380,8 @@ function env(E, world) {
   };
   const w = [1, 0.8, 1];
   const G = new Geo();
-  const ring = bandAt(V(0, 0, 0), 1350, 95, V(1, 0, 0), V(0, 0, 1), 220, 1.5);
-  ribbon(G, 220, ring, { thick: 3, light: w, glow: 1.6, phase: (k) => 0.5 + 0.5 * Math.sin((k / 220) * TAU) });
+  const ring = bandAt(V(0, 0, 0), 1350, 58, V(1, 0, 0), V(0, 0, 1), 260, 3.5);
+  ribbon(G, 260, ring, { thick: 3, light: w, glow: 1.6, phase: (k) => 0.5 + 0.5 * Math.sin((k / 260) * TAU) });
   E.band = mesh(G);
   // ---- the ∞, dead ahead as you come up the twist straight: one loop red, one blue
   const G2 = new Geo();
@@ -403,21 +431,22 @@ const ROAD = `
   // the weave
   vec3 E = cameraPosition - vWP; float dist = length(E); E /= dist;
   vec3 wn = normalize(vWN);
-  float f = pow(1.0 - abs(dot(wn, E)), 1.5);
-  vec3 T = normalize(dFdx(vWP) * dFdy(s) - dFdy(vWP) * dFdx(s) + 1e-6);
-  float across = dot(cross(wn, T), E);
+  float f = pow(clamp(1.0 - abs(dot(wn, E)), 0.0, 1.0), 1.5);
+  vec3 T = dFdx(vWP) * dFdy(x) - dFdy(vWP) * dFdx(x); // (along the road)
+  float across = dot(cross(wn, T / max(length(T), 1e-7)), E);
+  across *= gl_FrontFacing ? 1.0 : -1.0;
   float xx = x / hw;
   float ph = sheen(f, s, xx, across);
   float w = 0.5 + 0.5 * sin(ph);
   vec3 silkC = lensLight(silk(clamp(w * 0.66 + 0.34 * under, 0.0, 1.0)));
   float inn = 1.0 - smoothstep(hw - 1.9, hw - 1.7, ax);
   float th = fwidth(x * 5.0);
-  float warp = mix(0.5 + 0.5 * sin(x * 31.4), 0.5, smoothstep(0.2, 0.6, th));
-  float weft = mix(0.5 + 0.5 * sin(s * 31.4 + step(0.5, fract(x * 2.5)) * 3.14), 0.5, smoothstep(0.2, 0.6, max(th, fwidth(s * 5.0))));
+  float warp = mix(0.5 + 0.5 * sin(x * 31.4), 0.5, smoothstep(0.1, 0.3, th));
+  float weft = mix(0.5 + 0.5 * sin(s * 31.4 + step(0.5, fract(x * 2.5)) * 3.14), 0.5, smoothstep(0.1, 0.3, max(th, fwidth(s * 5.0))));
   float paint2 = max(stripe(ax - hw * 0.5, 0.075) * every(s / 9.0, 0.45), stripe(ax - (hw - 1.62), 0.07));
   // panels sewn together across the ribbon every 21 m
   float seam = every(s / 21.0, 0.008) + 0.6 * stripe(fract(s / 21.0) * 21.0 - 0.7, 0.03) * every(x * 1.4, 0.55);
-  vec3 cloth = silkC * (0.10 + 0.30 * w) * (0.62 + 0.38 * warp) * (0.75 + 0.35 * weft) + 0.012;
+  vec3 cloth = silkC * (0.16 + 0.42 * w) * (0.62 + 0.38 * warp) * (0.75 + 0.35 * weft) + 0.012;
   cloth *= 1.0 - 0.6 * min(seam, 1.0);
   float inw = inn * (1.0 - paint2 * 0.85);
   diffuseColor.rgb = mix(diffuseColor.rgb, cloth, inw);
@@ -425,7 +454,7 @@ const ROAD = `
   nMetal = mix(nMetal, 0.65, inw);
   // satin's one bright stripe, which slides across as the ribbon turns
   float c0 = clamp(2.4 * across + 0.45 * sin(s * 0.03), -0.85, 0.85);
-  float hot = exp(-pow((xx - c0) / 0.26, 2.0));
+  float hot = exp(-(xx - c0) * (xx - c0) * 15.0);
   nEmis += silkC * inn * (0.02 + 0.22 * f * (0.5 + 0.5 * cos(2.0 * ph + 1.0)) + 0.16 * hot * (0.25 + f));
   float cs2 = s / 28.0 - ax * 0.035;
   nEmis += mix(sideC, vec3(1.0), 0.5) * every(cs2, 0.022) * smoothstep(1.5, 1.3, ax) * (0.4 + 1.5 * pow(max(0.0, sin(6.2832 * (s / 140.0 - uTime * 0.6))), 6.0));`;
