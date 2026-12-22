@@ -9,6 +9,8 @@
 
 import * as THREE from '../../vendor/three.js';
 import { BOTH, solidIn } from '../world/shift.js';
+import { nextgen } from '../next/style.js';
+import { dressStrike, drawStrike, freeStrike } from '../next/storms.js';
 
 const RING = 28;
 const TAIL = 7; // lines in a meteor's trail
@@ -129,9 +131,11 @@ export class Storms {
         s.scorch.visible = true;
         s.scorch.material.opacity = Math.max(0, 1 - a / 3.2) * (0.75 + 0.25 * Math.sin(a * 40) * Math.max(0, 1 - a));
       }
+      if (s.next) drawStrike(s);
       if (s.t > W + 3.2) {
         this.group.remove(s.fx, ...(s.extra || []));
-        for (const o of [s.fx, ...(s.extra || [])]) o.traverse((q) => q.geometry?.dispose());
+        for (const o of [s.fx, ...(s.extra || [])]) o.traverse((q) => !q.geometry?.userData.kept && q.geometry?.dispose());
+        if (s.next) freeStrike(s);
         this.strikes.splice(k, 1);
       }
     }
@@ -243,6 +247,7 @@ export class Storms {
       fx.add(s.boltFx);
     }
     this.group.add(fx);
+    if (nextgen()) dressStrike(s, this.group, this.race.world); // (its own look, same strike: next/storms.js)
     this.strikes.push(s);
   }
 
