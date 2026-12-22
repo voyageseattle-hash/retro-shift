@@ -5,6 +5,7 @@
 
 import * as THREE from '../../../vendor/three.js';
 import { M } from '../../world/shift.js';
+import { WAVE } from '../../world/fx.js';
 import { NEXT, SKY_GLSL } from '../shade.js';
 import { LOOK, arr } from '../geo.js';
 import { Quarry, S, chunk, dice } from './ruins-stone.js';
@@ -363,7 +364,7 @@ function gate(world, Q, rnd) {
     tear(G, [x, y0 + h, z], [0, 1, 0], 9, 6, 7, 8, rnd, 1.4);
   }
   // the air inside the rings, while both worlds are open
-  const film = new THREE.Mesh(new THREE.CircleGeometry(61, 64), filmMaterial());
+  const film = new THREE.Mesh(new THREE.CircleGeometry(61, 64), filmMaterial(world.layers.per(M.X)));
   film.position.set(C.x, C.y, C.z);
   film.rotation.y = yaw;
   film.renderOrder = 3;
@@ -372,13 +373,16 @@ function gate(world, Q, rnd) {
   return { x: C.x, z: C.z };
 }
 
-function filmMaterial() {
+function filmMaterial(per) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uNoise: NEXT.uNoise, uTime: NEXT.uTime },
-    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy / 61.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D uNoise; uniform float uTime; varying vec2 vP;
+    uniforms: { uNoise: NEXT.uNoise, uTime: NEXT.uTime, uFrom: per.uFrom, uTo: per.uTo, uLv: per.uLv, uWaveR: WAVE.uWaveR, uWaveC: WAVE.uWaveC },
+    vertexShader: 'varying vec2 vP; varying vec3 vW; void main(){ vP = position.xy / 61.0; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
+    fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uFrom, uTo, uLv, uWaveR; uniform vec3 uWaveC; varying vec2 vP; varying vec3 vW;
       void main(){
+        // (a shift's ring takes it with it, like the stone)
+        float here = mix(uFrom, uTo, step(distance(vW, uWaveC), uWaveR)) * uLv;
+        if (here < 0.01) discard;
         float r = length(vP), a = atan(vP.y, vP.x);
         vec2 q = vec2(a * 0.32 + r * 0.55 - uTime * 0.012, r * 0.5 + uTime * 0.02);
         float n = texture2D(uNoise, q).r, m = texture2D(uNoise, q * 2.3 + 0.3 - uTime * 0.01).r;
@@ -386,7 +390,7 @@ function filmMaterial() {
         float veil = smoothstep(0.06, 0.0, abs(n - 0.5)) * 0.35;
         vec3 c = mix(vec3(0.85, 0.05, 0.30), vec3(0.08, 0.22, 1.0), smoothstep(-0.6, 0.6, vP.x + (m - 0.5)));
         float edge = smoothstep(0.55, 1.0, r);
-        gl_FragColor = vec4(c * (w * 0.55 + veil + edge * edge * 0.5) * (0.35 + 0.65 * edge), 1.0);
+        gl_FragColor = vec4(c * (w * 0.55 + veil + edge * edge * 0.5) * (0.35 + 0.65 * edge) * here, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
