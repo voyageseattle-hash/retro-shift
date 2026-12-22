@@ -334,7 +334,7 @@ const UBER_BODY = `
     // light spilled on the wall: down from the lit cornice (vSd.y: how high it is), up from the street
     float below = max(vSd.y - vUv2.y, 0.0);
     vec3 wash = red ? vec3(1.0, 0.13, 0.035) : vec3(0.05, 0.40, 1.0);
-    nEmis += wash * (exp(-below * 0.42) * 0.55 + exp(-vUv2.y * 0.10) * 0.10) * (0.25 + 0.75 * (1.0 - win)) * (0.6 + 0.8 * brush);
+    nEmis += wash * (exp(-below * 0.42) * (red ? 0.36 : 0.52) + exp(-vUv2.y * 0.10) * 0.10) * (0.25 + 0.75 * (1.0 - win)) * (0.6 + 0.8 * brush);
   } else if (kind == 3.0) {
     // ---- metal panels: seams, bolts, brushed grain, the paint worn to bright metal along the edges
     vec2 uv = vUv2 / vec2(2.4, 1.6);

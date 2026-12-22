@@ -296,7 +296,7 @@ export function redTower(G, x, y0, z, w, h, d, yaw, seed) {
     G.prism(x, z, out, top + 1.4, top + 1.4 + spire, { s0: s * 0.95, s1: s * 0.12, a0: yaw });
     G.mat(L.light, 0.4, 0, 7);
     G.beam([x, top + spire, z], [x, top + spire + 3.4, z], 0.09);
-    G.halo([x, top + 1, z], Math.max(w, d) * 0.95, [0.62, 0.15, 0.03]);
+    G.halo([x, top + 1, z], Math.min(12, Math.min(w, d) * 0.95), [0.44, 0.11, 0.022]);
     G.halo([x, top + spire + 3, z], 3.2, [1.1, 0.10, 0.04]);
   }
 }
@@ -326,7 +326,7 @@ export function blueTower(G, x, y0, z, w, h, d, yaw, seed) {
       G.prism(x, z, out, y - thick, y + thick, { s0: k * 1.035, s1: k * 1.035, a0: a, smooth: true });
       G.mat(L.hot, 0.3, 0, light);
       G.prism(x, z, out, y - thick * 0.35, y + thick * 0.35, { s0: k * 1.045, s1: k * 1.045, a0: a, smooth: true, cap: false });
-      if (t === 1) G.halo([x, y, z], Math.max(w, d) * 0.95, [0.03, 0.17, 0.42]);
+      if (t === 1) G.halo([x, y, z], Math.min(14, Math.max(w, d) * 0.95), [0.03, 0.17, 0.42]);
     };
     if (!slope) ring(1, 0.5, 3.4);
     if (tall) for (const t of r(6) > 0.5 ? [0.34, 0.68] : [0.55]) ring(t, 0.42, 2.8);
