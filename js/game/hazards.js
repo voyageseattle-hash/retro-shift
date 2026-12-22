@@ -3,9 +3,12 @@
 // and the box-against-racer test in the road frame that every hazard vehicle uses.
 
 import * as THREE from '../../vendor/three.js';
+import { nextgen } from '../next/style.js';
+import { fleetMaterial } from '../next/cars.js';
 
 export const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 const HULL = 0x07030e;
+const NONE = new THREE.Color(0, 0, 0);
 const _v = new THREE.Vector3();
 
 export function lines(pts, color, opacity = 1) {
@@ -152,6 +155,16 @@ export class Fleet {
     hg.setAttribute('position', dyn(this.hp, 3));
     // (the hull sits a hair behind its own edges, like the world's fills do, so the lines on it aren't half lost to it)
     this.hull = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ color: HULL, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+    // NEXT GEN: painted bodies in place of the dark hull (a colour and a place on the vehicle per vertex), lamps kept
+    this.next = nextgen();
+    if (this.next) {
+      this.hc = new Float32Array(tris * 9);
+      this.hl = new Float32Array(tris * 12);
+      hg.setAttribute('color', dyn(this.hc, 3));
+      hg.setAttribute('aL', dyn(this.hl, 4));
+      this.hull.material = fleetMaterial();
+      this.hull.castShadow = true;
+    }
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', dyn(this.gp, 3));
     gg.setAttribute('color', dyn(this.gc, 3));
@@ -180,7 +193,8 @@ export class Fleet {
     let o = this.ns * 6;
     if (o + L.length > this.lp.length) return;
     for (let s = 0; s < tpl.segs; s++) {
-      const c = pal[tpl.Lt[s]];
+      const tag = tpl.Lt[s];
+      const c = this.next && (tag === TAG.body || tag === TAG.glass || tag === TAG.stripe) ? NONE : pal[tag];
       const r = c.r * alpha, g = c.g * alpha, b = c.b * alpha;
       for (let v = 0; v < 2; v++) {
         const i = s * 6 + v * 3;
@@ -199,6 +213,19 @@ export class Fleet {
     const T = tpl.T;
     o = this.nt * 9;
     if (o + T.length <= this.hp.length) {
+      if (this.next) {
+        const c = pal[TAG.body];
+        const k = 0.42 / Math.max(c.r, c.g, c.b, 0.01);
+        for (let i = 0, q = (o / 3) * 4; i < T.length; i += 3, q += 4) {
+          this.hc[o + i] = c.r * k;
+          this.hc[o + i + 1] = c.g * k;
+          this.hc[o + i + 2] = c.b * k;
+          this.hl[q] = T[i];
+          this.hl[q + 1] = T[i + 1];
+          this.hl[q + 2] = T[i + 2];
+          this.hl[q + 3] = tpl.h || 1.5;
+        }
+      }
       for (let i = 0; i < T.length; i += 3) {
         const x = T[i], y = T[i + 1], z = T[i + 2];
         this.hp[o++] = X(x, y, z);
@@ -235,6 +262,7 @@ export class Fleet {
     G.setDrawRange(0, this.ng * 3);
     L.attributes.position.needsUpdate = L.attributes.color.needsUpdate = true;
     H.attributes.position.needsUpdate = true;
+    if (this.next) H.attributes.color.needsUpdate = H.attributes.aL.needsUpdate = true;
     G.attributes.position.needsUpdate = G.attributes.color.needsUpdate = true;
   }
 }

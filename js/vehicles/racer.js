@@ -12,6 +12,7 @@ import { bendRacer, lensHeld, PIPE, SCREW } from '../world/warp.js';
 import { curveRacer, curvePoint, curveDir } from '../world/curved.js';
 import { DRIFT_COLORS } from '../game/feel.js';
 import { ACCESS } from '../core/access.js';
+import { nextgen } from '../next/style.js';
 
 const G_AIR = 27;
 const G_SLOPE = 14;
@@ -73,6 +74,13 @@ export class Racer {
     addForms(this.model, car.body || car.id, hexOf(this.livery.paint));
     this.mass = car.mass || 1;
     this.trail = new Trail(hexOf(this.livery.trail));
+    if (nextgen()) {
+      // (NEXT GEN: a filament of light, not a painted stripe, and the lamps light the road, so less of a pool under the car)
+      this.trail.mat.opacity = 0.4;
+      this.trail.thin = 0.22;
+      this.trail.hot = 0;
+      this.glowK = 0.08;
+    }
     this.trailOn = this.livery.trail !== 'off';
     if (this.livery.glow === 'off') this.model.glow.visible = false;
     this.pos = new THREE.Vector3();
@@ -579,7 +587,7 @@ export class Racer {
         this.trail.update(dt, _v, _left.x, _left.z, clamp(Math.abs(this.speed) / this.phys.topSpeed, 0, 1) + (this.boostTime > 0 ? 0.4 : 0), this.grounded || this.airTime < 0.5, _left.y);
       } else this.trail.update(dt, _v, -Math.cos(yaw), Math.sin(yaw), clamp(Math.abs(this.speed) / this.phys.topSpeed, 0, 1) + (this.boostTime > 0 ? 0.4 : 0), this.grounded || this.airTime < 0.5);
     }
-    m.glowMat.opacity = 0.34 + (this.drift.active ? 0.12 + 0.08 * this.drift.level : 0);
+    m.glowMat.opacity = (0.34 + (this.drift.active ? 0.12 + 0.08 * this.drift.level : 0)) * (this.glowK ?? 1);
     // spinning out after a hit
     if (this.invuln > 0 && this.drawIn === undefined) root.visible = Math.floor(this.invuln * 14) % 2 === 0 || this.invuln < 0.2;
     else root.visible = true;

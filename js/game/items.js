@@ -16,6 +16,9 @@ import { spot } from '../world/curved.js';
 import * as THREE from '../../vendor/three.js';
 import { BOTH, RED, BLUE, M, solidIn } from '../world/shift.js';
 import { FORMS } from '../vehicles/forms.js';
+import { nextgen } from '../next/style.js';
+import { nextGate } from '../next/props.js';
+import { beamMaterial, beamHeights } from '../next/beam.js';
 
 const _v = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -79,11 +82,13 @@ export class Items {
         const lat = f * m.halfW;
         const root = new THREE.Group();
         // half red, half blue: the seam in a crystal
-        const red = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.95 }));
-        const blue = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e8cff, transparent: true, opacity: 0.95 }));
+        const { red, blue, core: heart } = nextgen() ? nextGate() : {
+          red: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.95 })),
+          blue: new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e8cff, transparent: true, opacity: 0.95 })),
+        };
         blue.scale.setScalar(0.72);
         blue.rotation.y = Math.PI / 4;
-        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xf4ecff }));
+        const core = heart || new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0xf4ecff }));
         root.add(red, blue, core);
         m.point(i, lat, 1.6, root.position);
         // (on a curved course it stands in a holder that carries it into the drawn world; `at` is where it's picked up)
@@ -387,7 +392,7 @@ export class Items {
       const T = r.beamTrail;
       if (!T) continue;
       if (!r.beamLine) {
-        r.beamLine = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xfff6a8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        r.beamLine = new THREE.Mesh(new THREE.BufferGeometry(), nextgen() ? beamMaterial() : new THREE.MeshBasicMaterial({ color: 0xfff6a8, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
         r.beamLine.frustumCulled = false;
         this.group.add(r.beamLine);
       }
@@ -400,6 +405,7 @@ export class Items {
         pos.push(a.x, a.y, a.z, b.x, b.y, b.z, b.x, b.y + hb, b.z, a.x, a.y, a.z, b.x, b.y + hb, b.z, a.x, a.y + ha, a.z);
       }
       r.beamLine.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      if (nextgen()) r.beamLine.geometry.setAttribute('aH', beamHeights(pos.length / 18));
       r.beamLine.visible = pos.length > 0;
     }
   }

@@ -26,6 +26,8 @@ import { SCHOOL } from './game/school.js';
 import { applyAccess } from './core/access.js';
 import { LensTag, ARENA } from './game/tag.js';
 import { tagMenu, tagHud, tagResults } from './ui/tagui.js';
+import { pickStyle } from './next/style.js';
+import { NextEnvironment } from './next/env.js';
 
 class App {
   constructor() {
@@ -124,15 +126,23 @@ class App {
     this.hideCar();
     if (!on) {
       // (a title visit builds a whole course for the backdrop: freed here, or every race left one behind)
-      if (this.attract) disposeTree(this.attract.scene);
+      if (this.attract) {
+        disposeTree(this.attract.scene);
+        this.attract.env.dispose?.();
+      }
       this.attract = null;
       return;
     }
     if (this.attract) return;
     const def = trackById(this.ui.choice.track) || TRACKS[0];
+    pickStyle(def);
     const world = new TrackWorld(def);
-    const env = new Environment(world);
+    const env = world.layers.next ? new NextEnvironment(world) : new Environment(world);
     const scene = new THREE.Scene();
+    if (env.next) {
+      scene.userData.next = true;
+      env.bake(this.renderer);
+    }
     scene.add(env.group, world.group);
     scene.fog = env.fog;
     scene.background = env.bg;
@@ -155,7 +165,9 @@ class App {
     const p = m.point(i, 0, 0);
     const j = m.wrap(i + 30);
     const q = m.point(j, 0, 0);
-    A.camera.position.set(p.x + m.rightX(i) * 30, p.y + 22, p.z + m.rightZ(i) * 30);
+    // (solid towers would fill the frame from out there, so NEXT GEN flies over the road instead)
+    const [off, up] = A.env.next ? A.world.dress.flyover || [6, 15] : [30, 22];
+    A.camera.position.set(p.x + m.rightX(i) * off, p.y + up, p.z + m.rightZ(i) * off);
     A.camera.up.set(0, 1, 0);
     if (A.world.fold) A.world.fold.aim(A.camera, q.setY(q.y + 2));
     else A.camera.lookAt(q.x, q.y + 2, q.z);
@@ -454,7 +466,7 @@ class App {
     } else {
       this.ui.update();
       if (this.showroom) {
-        this.showroom.update(dt);
+        this.showroom.update(dt, this.renderer);
         this.renderer.setGrade('neon', 0, 0);
         this.renderer.render(this.showroom.scene, [{ camera: this.showroom.camera, x: 0, y: 0, w: 1, h: 1 }], 0.85);
       } else if (this.attract) this.updateAttract(dt);

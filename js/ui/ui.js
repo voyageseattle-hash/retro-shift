@@ -20,6 +20,7 @@ import { playerName, setPlayerName, courseName, MAX_PLAYERS } from '../net/onlin
 import { PREMISE, CUP_STORY, SECRET_SCENES, DRIVERS } from '../game/story.js';
 import { accessScreen } from './access.js';
 import { ARENA } from '../game/tag.js';
+import { STYLE, setStyle, dressed } from '../next/style.js';
 
 export const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -190,14 +191,18 @@ export class UI {
       { label: '', cycle: (d) => ((S.quality = quals[(quals.indexOf(S.quality) + d + quals.length) % quals.length]), save(), refresh()), action: () => items[3].cycle(1) },
       { label: '', cycle: () => ((S.assist = S.assist === false), save(), refresh()), action: () => items[4].cycle(1) },
       { label: '', cycle: (d) => ((S.map = MAP_STYLES[(MAP_STYLES.indexOf(mapStyle(S)) + d + MAP_STYLES.length) % MAP_STYLES.length]), save(), refresh()), action: () => items[5].cycle(1) },
+      { label: '', cycle: () => (setStyle(STYLE.want === 'next' ? 'classic' : 'next'), this.app.showAttract(false), this.app.showAttract(true), refresh()), action: () => items[6].cycle(1) },
       { label: 'ACCESSIBILITY', action: () => accessScreen(this) },
       { label: 'BACK', action: () => this.title() },
     ];
     s.appendChild(list);
+    const note = el('div', 'sub');
+    s.appendChild(note);
     this.root.appendChild(s);
     this.menu = new Menu(this.app, list, items, { onBack: () => this.title() });
     const refresh = () => {
-      const labels = [`MUSIC ◀ ${pct(S.music)} ▶`, `EFFECTS ◀ ${pct(S.sfx)} ▶`, `RIVALS ◀ ${diffs[S.difficulty]} ▶`, `GRAPHICS ◀ ${S.quality.toUpperCase()} ▶`, `STEERING ◀ ${S.assist === false ? 'FULL CONTROL' : 'ASSIST'} ▶`, `MAP ◀ ${MAP_LABEL[mapStyle(S)]} ▶`];
+      const labels = [`MUSIC ◀ ${pct(S.music)} ▶`, `EFFECTS ◀ ${pct(S.sfx)} ▶`, `RIVALS ◀ ${diffs[S.difficulty]} ▶`, `GRAPHICS ◀ ${S.quality.toUpperCase()} ▶`, `STEERING ◀ ${S.assist === false ? 'FULL CONTROL' : 'ASSIST'} ▶`, `MAP ◀ ${MAP_LABEL[mapStyle(S)]} ▶`, `VISUAL STYLE ◀ ${STYLE.want === 'next' ? 'NEXT GEN' : 'CLASSIC'} ▶`];
+      note.textContent = STYLE.want === 'next' ? `NEXT GEN so far: ${TRACKS.filter((t) => dressed(t.id)).map((t) => t.name).join(', ')}. Every other course still runs in CLASSIC.` : '';
       labels.forEach((l, k) => (this.menu.nodes[k].innerHTML = l));
     };
     refresh();

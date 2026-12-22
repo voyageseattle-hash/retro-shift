@@ -5,6 +5,8 @@ import * as THREE from '../../vendor/three.js';
 // Final colour grade, per stage: saturation, contrast, a highlight tint and a shadow lift colour,
 // plus vignette and film grain. Hits add chromatic aberration; lightning adds a flash.
 export const GRADES = {
+  // NEXT GEN (js/next): the scene is lit and film tone mapped already, so the grade only finishes it
+  next: { sat: 1.1, contrast: 1.07, tint: [1.01, 1, 1.01], lift: [0.06, 0.02, 0.14], vignette: 0.34, wet: 0 },
   neon: { sat: 1.22, contrast: 1.08, tint: [1, 1, 1], lift: [0.12, 0.02, 0.18], vignette: 0.38, wet: 0.55 },
   default: { sat: 1.08, contrast: 1.05, tint: [1, 1, 1], lift: [0.2, 0.1, 0.3], vignette: 0.32 },
   mesa: { sat: 1.1, contrast: 1.06, tint: [1.04, 0.99, 0.94], lift: [0.45, 0.12, 0.5], vignette: 0.34 },
@@ -31,11 +33,12 @@ const GRADE_SHADER = {
     uGrain: { value: 0.025 },
     uWet: { value: 0.0 },
     uStep: { value: 0.012 },
+    uRush: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform float uSat, uContrast, uVignette, uAberr, uFlash, uTime, uGrain, uWet, uStep;
+    uniform float uSat, uContrast, uVignette, uAberr, uFlash, uTime, uGrain, uWet, uStep, uRush;
     uniform vec3 uTint, uLift;
     varying vec2 vUv;
     void main() {
@@ -46,6 +49,16 @@ const GRADE_SHADER = {
         vec2 off = d * uAberr * 0.025;
         c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       } else c = texture2D(tDiffuse, vUv).rgb;
+      // NEXT GEN: speed blurs the edges of the frame outward, never the middle where you're looking
+      if (uRush > 0.01) {
+        vec2 q = d - vec2(0.0, -0.04);
+        float k = uRush * smoothstep(0.05, 0.42, dot(q, q) * 1.6);
+        if (k > 0.005) {
+          float j = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);
+          for (int i = 1; i <= 7; i++) c += texture2D(tDiffuse, vUv - q * k * 0.05 * (float(i) - 0.5 + j * 0.6) / 7.0).rgb;
+          c /= 8.0;
+        }
+      }
       // Wet road: dark pixels in the lower part of the frame pick up light smeared down from whatever bright thing
       // is above them, so every neon line drips a reflection onto the black asphalt.
       if (uWet > 0.0 && vUv.y < 0.62) {
@@ -174,7 +187,7 @@ export class Renderer {
     this.quality = q;
     const p = PRESETS[q];
     this.preset = p;
-    this.renderer.shadowMap.enabled = p.shadows > 0;
+    this.renderer.shadowMap.enabled = this.next ? q === 'high' || q === 'medium' : p.shadows > 0;
     this.resize();
     for (const fn of this.onResize) fn();
   }
@@ -228,7 +241,7 @@ export class Renderer {
 
   applyGrade(pass = this.grade) {
     const g = this.gradeState;
-    const G = GRADES[g.id] || GRADES.default;
+    const G = (this.next && GRADES.next) || GRADES[g.id] || GRADES.default;
     const u = pass.uniforms;
     u.uSat.value = G.sat;
     u.uContrast.value = G.contrast;
@@ -241,6 +254,7 @@ export class Renderer {
     // Grain only where there are enough pixels for it to read as texture.
     // (COMFORT view: no grain at all)
     u.uGrain.value = comfort() ? 0 : this.quality === 'high' ? 0.022 : 0.012;
+    u.uRush.value = this.next ? Math.min(1, (this.rush || 0)) * (ACCESS.calm ? 0.3 : 1) : 0;
     u.uWet.value = this.preset.fx * (G.wet ?? 0) * (this.mirror ? 0 : 1);
   }
 
@@ -262,16 +276,36 @@ export class Renderer {
     }
   }
 
+  // NEXT GEN scenes (js/next) are lit in real light levels: film tone mapping, shadows, smoothed edges, and a bloom that
+  // only the lamps are bright enough to set off. CLASSIC gets back exactly what it had.
+  useNext(on) {
+    if (this.next === on || (!on && this.next === undefined)) return;
+    this.next = on;
+    const r = this.renderer;
+    r.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    r.toneMappingExposure = on ? 0.9 : 1.05;
+    r.shadowMap.enabled = on ? this.quality === 'high' || this.quality === 'medium' : this.preset.shadows > 0;
+    this.bloom.threshold = on ? 0.85 : 0.3;
+    this.bloom.radius = on ? 0.7 : 0.35;
+    const samples = on && this.quality !== 'low' ? 4 : 0;
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples === samples) continue;
+      t.samples = samples;
+      t.dispose();
+    }
+  }
+
   // views: [{ camera, x, y, w, h }] in 0..1 screen fractions.
   render(scene, views, bloomStrength = 0.75) {
     const r = this.renderer;
     // COMFORT view: a softer glow
     if (comfort()) bloomStrength *= 0.6;
+    this.useNext(!!scene.userData?.next);
     if (views.length === 1 && this.preset.bloom) {
       this.renderPass.scene = scene;
       this.renderPass.camera = views[0].camera;
       // Kept a little under each stage's nominal strength: neon reads better without the haze.
-      this.bloom.strength = bloomStrength * 1.15;
+      this.bloom.strength = this.next ? 0.27 * (bloomStrength / 0.85) : bloomStrength * 1.15;
       this.applyGrade();
       this.composer.render();
       return;

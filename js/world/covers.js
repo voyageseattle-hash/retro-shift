@@ -58,6 +58,7 @@ export function buildCovers(world) {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
     board.position.set(c.x, c.y + 1.2 + H / 2, c.z);
     board.rotation.y = yaw + Math.PI;
+    if (L.next) board.translateZ(0.36); // (a solid housing stands behind it)
     board.renderOrder = 10;
     world.group.add(board);
     L.signs.push({ mat, hideIn: lens, at: board.position });
@@ -133,8 +134,9 @@ function gantry(world, b, on, cover, lens, seed) {
   const board = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
   board.position.set(mid.x, top - 1.2 - H / 2, mid.z);
   board.rotation.y = yaw + Math.PI;
+  if (L.next) board.translateZ(0.22);
   board.renderOrder = 10;
   world.group.add(board);
   L.signs.push({ mat, hideIn: lens, at: board.position });
-  L.box(cover, mid.x, top - 1.2 - H / 2, mid.z, W + 0.4, H + 0.4, 0.3, yaw, null, false);
+  L.box(cover, mid.x, top - 1.2 - H / 2, mid.z, W + 0.4, H + 0.4, 0.3, yaw, null, !!L.next);
 }

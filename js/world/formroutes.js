@@ -11,6 +11,7 @@ import * as THREE from '../../vendor/three.js';
 import { M, RED, COLORS } from './shift.js';
 import { smoothstep } from '../core/util.js';
 import { FORMS } from '../vehicles/forms.js';
+import { nextWallRun, nextGlide, nextSlit } from '../next/routes.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -47,6 +48,7 @@ export function layFormRoutes(world) {
 // up the bank every few metres pointing the way the Blade is held (red: the form that clings).
 function markWallRun(world, path, side) {
   const L = world.layers;
+  if (L.next) return nextWallRun(world, path, side);
   const hw = path.halfW;
   const mask = M.ALL;
   let prevTop = null;
@@ -81,6 +83,7 @@ function markWallRun(world, path, side) {
 // the gap at the height a glide holds, and a lit bar across the far side where the Skimmer lands.
 function markGlide(world, path) {
   const L = world.layers;
+  if (L.next) return nextGlide(world, path);
   const hw = path.halfW;
   const G = path.glide;
   let i0 = G.indexOf(1);
@@ -146,6 +149,9 @@ export function addSlit(world, o) {
   // each, a lintel, a strip of red light on the road through the gap, and chevrons funnelling in to it
   const L = world.layers;
   const i = path.index(o.at);
+  path.slit = true;
+  (world.slits ||= []).push({ path, i, gap, pieces });
+  if (L.next) return nextSlit(world, path, i, gap, SLIT_H);
   const a = path.point(i, -gap, 0, new THREE.Vector3());
   const b = path.point(i, gap, 0, new THREE.Vector3());
   const h = SLIT_H + 0.4;
@@ -174,8 +180,6 @@ export function addSlit(world, o) {
     const w = gap + (path.halfW - gap) * (k / 5);
     for (const s of [-1, 1]) L.line(M.ALL, path.point(j - 2, s * w, 0.1, _a), path.point(j, s * gap * 0.9, 0.1, _b), k % 2 ? RED_HOT : COLORS.red);
   }
-  path.slit = true;
-  (world.slits ||= []).push({ path, i, gap, pieces });
 }
 
 // Boards on the route itself, right before each feature, saying which form it takes.
