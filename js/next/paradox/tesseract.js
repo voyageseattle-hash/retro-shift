@@ -10,7 +10,7 @@ import { FOLD, HYPER, ANG, BEAMS, ALL_CORNERS, FACES } from '../../world/tessera
 import { Geo, LOOK, arr, sub, norm, cross, len } from '../geo.js';
 import { KIND, NEXT, SKY_GLSL } from '../shade.js';
 import { worldOf } from '../layers.js';
-import { POSE, FOLD_PARS, setPose, rides, shadowMaterial, bindRide } from './tesseract-fold.js';
+import { POSE, setPose, rides, shadowMaterial, bindRide } from './tesseract-fold.js';
 
 const D = Math.PI / 180;
 const RO = 640;
@@ -483,7 +483,7 @@ class SkyCube {
     const E = [];
     for (let k = 0; k < 16; k++) for (let bit = 0; bit < 4; bit++) if (!(k & (1 << bit))) E.push([k, k | (1 << bit), bit === 3 ? 2 : k & 8 ? 1 : 0]);
     this.E = E;
-    const m = world.main, yaw = Math.atan2(m.thx[0], m.thz[0]) - 0.03, el = 0.36;
+    const m = world.main, yaw = Math.atan2(m.thx[0], m.thz[0]) - 0.03, el = 0.31;
     this.dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(el), Math.sin(el), Math.cos(yaw) * Math.cos(el));
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...NEXT, uKick: { value: 0 } },
@@ -567,8 +567,8 @@ const PAVE = `
     cut_ = min(min(w, 1.0 - w) * 2.0943951 * length(r.xy), 0.5 - max(q.x, q.x * 0.5 + q.y * 0.8660254));
   }`;
 const finish = (a, b, c) => `
-  pave(vWP.xz / 4.2);
-  float px = fwidth(vWP.x) / 4.2 + fwidth(vWP.z) / 4.2, near = 1.0 - smoothstep(0.12, 0.5, px);
+  pave(vWP.xz / 3.4);
+  float px = (fwidth(vWP.x) + fwidth(vWP.z)) / 3.4, near = 1.0 - smoothstep(0.12, 0.5, px);
   float r1 = fract(sin(dot(cell_, vec2(12.9898, 78.233)) + facet_ * 2.7) * 43758.5453);
   float seam = smoothstep(0.016 + px, 0.016, cut_) * near;
   vec3 V = normalize(cameraPosition - vWP);
@@ -580,12 +580,12 @@ const finish = (a, b, c) => `
   float graze = pow(1.0 - cs, 3.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, (diffuseColor.rgb * 0.55 + vec3(0.012)) * (0.45 + 0.75 * facet_) * (0.8 + 0.4 * r1), in_ * near * 0.9);
   diffuseColor.rgb = mix(diffuseColor.rgb, film * 0.35, in_ * 0.35);
-  nRough = mix(nRough, mix(0.32, 0.10, facet_ * 0.5) + 0.10 * n1.r, in_ * 0.75);
+  nRough = mix(nRough, mix(0.32, 0.10, facet_ * 0.5) + 0.10 * n1.r + 0.22 * (n3.r - 0.5), in_ * 0.75);
   nMetal = mix(nMetal, 0.55, in_ * 0.7);
   diffuseColor.rgb *= 1.0 - 0.8 * seam * in_;
   nBump += (viewMatrix * vec4(cos(facet_ * 2.09), 0.0, sin(facet_ * 2.09), 0.0)).xyz * 0.022 * near * in_;
   nEmis += film * in_ * (0.012 + 0.16 * graze) * (0.6 + 0.35 * facet_ * near + 0.4 * (1.0 - near));
-  nEmis += film * in_ * smoothstep(0.05, 0.0, abs(cut_ - 0.05)) * near * 0.05;`;
+  nEmis += film * in_ * smoothstep(0.012 + px, 0.0, abs(cut_ - 0.03)) * near * 0.14;`;
 const RED = 'vec3(1.0, 0.07, 0.05)', BLUE = 'vec3(0.03, 0.34, 1.0)', VIO = 'vec3(0.40, 0.03, 0.62)';
 
 export default {
@@ -606,7 +606,7 @@ export default {
   ride: bindRide,
   env(env, world) {
     env.floor.material.dispose();
-    env.floor.material = new THREE.ShaderMaterial({ uniforms: { ...NEXT }, vertexShader: env.floorVert || VERT_FLOOR, fragmentShader: FLOOR, fog: false, clipping: true });
+    env.floor.material = new THREE.ShaderMaterial({ uniforms: { ...NEXT }, vertexShader: VERT_FLOOR, fragmentShader: FLOOR, fog: false, clipping: true });
     env.hyper = new SkyCube(world);
     env.group.add(env.hyper.mesh);
   },
@@ -621,4 +621,3 @@ const VERT_FLOOR = `
   void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWP = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
   }`;
-void FOLD_PARS;

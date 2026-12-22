@@ -315,7 +315,7 @@ for (const [c, mask] of [['O', M.B], ['I', M.R]]) {
   for (const k of [0, 2, 4]) FACES.push([[c + 'T', c + k, c + (k + 1), c + ((k + 2) % 6)], mask]);
   for (const k of [1, 3, 5]) FACES.push([[c + 'B', c + k, c + ((k + 1) % 6), c + ((k + 2) % 6)], mask]);
 }
-export const RUNGS = [0.86, 0.7, 0.56, 0.44, 0.34, 0.26, 0.19, 0.13];
+const RUNGS = [0.86, 0.7, 0.56, 0.44, 0.34, 0.26, 0.19, 0.13];
 const FACE_CUT = 3; // each line in this many pieces: a folding face isn't flat
 const FACE_SEGS = RUNGS.length * 2 * FACE_CUT;
 const AXIS_TOP = 620;

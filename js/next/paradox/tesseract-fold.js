@@ -33,10 +33,44 @@ export function rides(mat) {
 
 export const shadowMaterial = () => rides(new THREE.MeshDepthMaterial());
 
-// Every batch and road sheet gets its ride: `find` (game/fold.js) says which road sample a point belongs to, and whether
-// it's under it. F: { base, Y, off, floor }.
-export function bindRide(world, find, { base, Y, off, floor }) {
+// Every batch and road sheet gets its ride. Which road sample a point belongs to, and whether it's under it, is worked out
+// as game/fold.js does it, only with the samples near each map square gathered once: there are a lot of points here.
+export function bindRide(world, { base, Y, off, floor, OVER, UNDER, REACH, CELL }) {
   const n = base.length;
+  const X = new Float32Array(n), Z = new Float32Array(n), W = new Float32Array(n);
+  const cells = new Map(), key = (a, b) => (a + 2048) * 4096 + b + 2048;
+  world.paths.forEach((p, q) => {
+    for (let i = 0; i < p.N; i++) {
+      const s = off[q] + i;
+      X[s] = p.px[i];
+      Z[s] = p.pz[i];
+      W[s] = p.halfW + REACH;
+      const cx = Math.floor(X[s] / CELL), cz = Math.floor(Z[s] / CELL);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const k = key(cx + a, cz + b);
+        (cells.get(k) || (cells.set(k, []), cells.get(k))).push(s);
+      }
+    }
+  });
+  let isUnder = false;
+  const find = (x, y, z) => {
+    const c = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!c) return -1;
+    let best = -1, bs = Infinity, under = -1, us = Infinity;
+    for (let q = 0; q < c.length; q++) {
+      const s = c[q], dx = X[s] - x, dz = Z[s] - z, d2 = dx * dx + dz * dz;
+      if (d2 > W[s] * W[s]) continue;
+      const dy = y - base[s];
+      if (dy >= -UNDER && dy <= OVER) {
+        const lift = Math.abs(dy) * 2;
+        if (lift >= bs) continue;
+        const sc = Math.sqrt(d2) + lift;
+        if (sc < bs) (bs = sc), (best = s);
+      } else if (dy < -UNDER && d2 < us) (us = d2), (under = s);
+    }
+    isUnder = best < 0;
+    return best >= 0 ? best : under;
+  };
   const D = [1, 2].map((k) => Y[k].map((y, s) => y - base[s]));
   const G = [new Float32Array(n), new Float32Array(n)], T = new Float32Array(n * 2);
   world.paths.forEach((p, q) => {
@@ -65,12 +99,12 @@ export function bindRide(world, find, { base, Y, off, floor }) {
       let e = null;
       for (const c of seen) if (c[0] === x && c[1] === y && c[2] === z) { e = c; break; }
       if (!e) {
-        const hit = find(x, y, z);
-        e = [x, y, z, hit && hit[0], hit && hit[1] ? Math.max(0, (y - floor) / Math.max(1, base[hit[0]] - floor)) : 1];
+        const s = find(x, y, z);
+        e = [x, y, z, s, s >= 0 && isUnder ? Math.max(0, (y - floor) / Math.max(1, base[s] - floor)) : 1];
         seen[at++ % 6] = e;
       }
       const s = e[3], k = e[4];
-      if (s === null) continue;
+      if (s < 0) continue;
       any = true;
       F[v * 4] = D[0][s] * k;
       F[v * 4 + 1] = D[1][s] * k;

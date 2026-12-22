@@ -143,7 +143,7 @@ export class Fold {
       o.frustumCulled = false;
       this.geoms.push({ P, vs: Int32Array.from(vs), ss: Int32Array.from(ss), y0: Float32Array.from(y0), rel: Float32Array.from(rel) });
     });
-    if (W.layers.next) W.dress.ride?.(W, find, { base, Y: this.Y, off: this.off, floor: this.floor });
+    if (W.layers.next) W.dress.ride?.(W, { base, Y: this.Y, off: this.off, floor: this.floor, OVER, UNDER, REACH, CELL });
     // loose objects on the course: anything that isn't the batch, the frame, a shard or an obstacle (those are put
     // back on their road by name)
     const known = new Set([W.layers.group, W.frame?.group, ...W.shards.map((s) => s.root), ...W.obstacles.map((o) => o.root)]);
