@@ -144,7 +144,9 @@ export function buildNextRoads(world) {
       const a = path.wpoint(i, lat - 0.5, 0, V()), b = path.wpoint(i, lat + 0.5, 0, V());
       const i1 = path.closed ? i + 1 : Math.min(path.N - 1, i + 1), i0 = path.closed ? i - 1 : Math.max(0, i - 1);
       const n = V().crossVectors(b.sub(a), path.wpoint(i1, lat, 0, V()).sub(path.wpoint(i0, lat, 0, V())));
-      if (n.y < 0) n.negate();
+      // (up is the world's, or on a curved course the road's own)
+      const F = path.frames, q = path.wrap(i) * 3;
+      if (F ? n.x * F.n[q] + n.y * F.n[q + 1] + n.z * F.n[q + 2] < 0 : n.y < 0) n.negate();
       return n.normalize();
     };
     for (let i = 0; i < last; i++) {

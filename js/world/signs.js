@@ -98,7 +98,7 @@ export function addSign(world, path, i, side, title, sub, mask, arrow = 0) {
   const top = lift + H * 0.15;
   if (L.next) {
     board.translateZ(0.24);
-    return nextGantry(world, path, i, side, { W, H, lift, mid, mask: red ? M.R : blue ? M.B : M.ALL, color, yaw: board.rotation.y });
+    return (world.dress.gantry || nextGantry)(world, path, i, side, { W, H, lift, mid, mask: red ? M.R : blue ? M.B : M.ALL, color, yaw: board.rotation.y });
   }
   if (path.frames) {
     // (a curved course: the gantry stands on the road's own up)
