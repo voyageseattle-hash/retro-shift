@@ -4,6 +4,7 @@
 
 import * as THREE from '../../vendor/three.js';
 import { WAVE } from '../world/fx.js';
+import { FOLD, foldNext } from '../world/fold.js';
 
 // ------------------------------------------------------------------ a tiling noise texture
 // r: soft fbm, g: fine grain, b/a: the slope of r (for bumps). 256 px, made once.
@@ -195,8 +196,9 @@ export function patchNext(mat, { per, key, vertPars = '', vert = '', pars = '', 
           outgoingLight = mix(outgoingLight, haze(vd / dist), clamp(f, 0.0, 0.97));
         }
         #include <opaque_fragment>`);
+    if (FOLD.uFoldOn.value > 0.5) foldNext(sh, mat); // (DREAM FOLD: the city bends)
   };
-  mat.customProgramCacheKey = () => `next|${key}|${neutral ? 'n' : ''}`;
+  mat.customProgramCacheKey = () => `next|${key}|${neutral ? 'n' : ''}${FOLD.uFoldOn.value > 0.5 ? '|fold' : ''}`;
   return mat;
 }
 

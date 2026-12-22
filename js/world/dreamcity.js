@@ -19,10 +19,12 @@ import { damp, smoothstep } from '../core/util.js';
 import { foilRoads } from './dreamfoil.js';
 import { hangSky } from './dreamsky.js';
 import { paperTower, lanterns, flock } from './dreampaper.js';
+import { layGround, District } from '../next/paradox/dream.js';
 
 const CELL = 80; // a district's lot
 const REACH = 34; // a district's towers stay inside this circle, so it can turn where it stands
 const STEP = 24; // street grid
+const BLOCK = STEP * 2;
 
 export function buildDreamCity(world, L, main, rng) {
   const y0 = world.floorY;
@@ -69,63 +71,9 @@ export function buildDreamCity(world, L, main, rng) {
   const TOP = (world.fold?.r ?? 110) - (main.minY - y0) - 20;
 
   // ------------------------------------------------------------------ the ground
-  // dark glass tiles and a street grid, in pieces short enough to bend
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const d = new THREE.Vector3();
-  for (let x = X0; x < X1; x += STEP) {
-    for (let z = Z0; z < Z1; z += STEP) {
-      L.fillQuad(M.ALL, a.set(x, y0, z), b.set(x, y0, z + STEP), c.set(x + STEP, y0, z + STEP), d.set(x + STEP, y0, z));
-    }
-  }
-  // the sheet's crease pattern: streets one way in red and the other in blue, and a violet diagonal across every
-  // block that leans the other way on the next, so the ground reads as a sheet of folded paper, not a floor grid.
-  // (all of it dim: when RED stands the city up as a wall this is most of the screen, and bright lines there turn
-  // to haze in the bloom)
-  const dimR = new THREE.Color(COLORS.red).multiplyScalar(0.3);
-  const dimB = new THREE.Color(COLORS.blue).multiplyScalar(0.3);
-  const dimV = new THREE.Color(COLORS.violet).multiplyScalar(0.17);
-  const BLOCK = STEP * 2;
-  for (let x = X0; x <= X1; x += BLOCK) {
-    for (let z = Z0; z < Z1; z += STEP / 2) L.lineXYZ(M.ALL, x, y0 + 0.06, z, x, y0 + 0.06, z + STEP / 2, dimR);
-  }
-  for (let z = Z0; z <= Z1; z += BLOCK) {
-    for (let x = X0; x < X1; x += STEP) L.lineXYZ(M.ALL, x, y0 + 0.06, z, x + STEP, y0 + 0.06, z, dimB);
-  }
-  for (let x = X0, ix = 0; x < X1; x += BLOCK, ix++) {
-    for (let z = Z0, iz = 0; z < Z1; z += BLOCK, iz++) {
-      const lean = (ix + iz) % 2;
-      // (in four pieces, short enough to bend)
-      for (let q = 0; q < 4; q++) {
-        const u0 = q / 4;
-        const u1 = (q + 1) / 4;
-        const za = lean ? z + BLOCK * (1 - u0) : z + BLOCK * u0;
-        const zb = lean ? z + BLOCK * (1 - u1) : z + BLOCK * u1;
-        if (Math.max(za, zb) > Z1) continue;
-        L.lineXYZ(M.ALL, x + BLOCK * u0, y0 + 0.06, za, x + BLOCK * u1, y0 + 0.06, zb, dimV);
-      }
-    }
-  }
-  // the fold lines, marked on the sheet as a folding diagram marks them: long dashes where the city creases on the
-  // first lap, dash and dot where it creases on the last
   const marks = [].concat(world.def.fold?.z ?? []);
-  marks.forEach((mz, lap) => {
-    const y = y0 + 0.14;
-    const cycle = lap ? 20 : 16;
-    for (let x = X0; x < X1; x += cycle) {
-      const runs = lap ? [[0, 10], [14, 2]] : [[0, 11]];
-      for (const [o, len] of runs) {
-        const xa = x + o;
-        const xb = Math.min(X1, xa + len);
-        L.quad(M.ALL, a.set(xa, y, mz - 0.7), b.set(xb, y, mz - 0.7), c.set(xb, y, mz + 0.7), d.set(xa, y, mz + 0.7), COLORS.white, 0.6);
-      }
-    }
-    for (let x = X0; x < X1; x += STEP) {
-      L.lineXYZ(M.ALL, x, y, mz - 2.2, x + STEP, y, mz - 2.2, dimV);
-      L.lineXYZ(M.ALL, x, y, mz + 2.2, x + STEP, y, mz + 2.2, dimV);
-    }
-  });
+  if (L.next) layGround(world, L, { X0, X1, Z0, Z1, y0, marks }); // (NEXT GEN: next/paradox/dream.js)
+  else printSheet(L, { X0, X1, Z0, Z1, y0, marks });
 
   // ------------------------------------------------------------------ lots
   // a lot is free when no road comes near the circle a district turns in; the others get fixed towers where there's room
@@ -175,7 +123,7 @@ export function buildDreamCity(world, L, main, rng) {
     if (rng() < 0.24) continue;
     taken.add(key(q.ix, q.iz));
     // (built by its own batch, drawn with the course's materials, so it fades with the lens like everything else)
-    const sub = new Layers();
+    const sub = L.next ? new District(L) : new Layers();
     L.materials(M.R);
     L.materials(M.B);
     sub.mats = L.mats;
@@ -264,6 +212,65 @@ export function buildDreamCity(world, L, main, rng) {
       D.tilt = damp(D.tilt, kal * 0.1 * Math.sin(t * 0.33 + D.seed * 17), 1.5, dt);
       D.g.position.set(D.x, y0 + D.y, D.z);
       D.g.rotation.set(D.tilt, D.rot, D.tilt * 0.6 * D.spin);
+    }
+  });
+}
+
+// CLASSIC's ground: the crease pattern in lines, on dark glass.
+function printSheet(L, { X0, X1, Z0, Z1, y0, marks }) {
+  // dark glass tiles and a street grid, in pieces short enough to bend
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  for (let x = X0; x < X1; x += STEP) {
+    for (let z = Z0; z < Z1; z += STEP) {
+      L.fillQuad(M.ALL, a.set(x, y0, z), b.set(x, y0, z + STEP), c.set(x + STEP, y0, z + STEP), d.set(x + STEP, y0, z));
+    }
+  }
+  // the sheet's crease pattern: streets one way in red and the other in blue, and a violet diagonal across every
+  // block that leans the other way on the next, so the ground reads as a sheet of folded paper, not a floor grid.
+  // (all of it dim: when RED stands the city up as a wall this is most of the screen, and bright lines there turn
+  // to haze in the bloom)
+  const dimR = new THREE.Color(COLORS.red).multiplyScalar(0.3);
+  const dimB = new THREE.Color(COLORS.blue).multiplyScalar(0.3);
+  const dimV = new THREE.Color(COLORS.violet).multiplyScalar(0.17);
+  for (let x = X0; x <= X1; x += BLOCK) {
+    for (let z = Z0; z < Z1; z += STEP / 2) L.lineXYZ(M.ALL, x, y0 + 0.06, z, x, y0 + 0.06, z + STEP / 2, dimR);
+  }
+  for (let z = Z0; z <= Z1; z += BLOCK) {
+    for (let x = X0; x < X1; x += STEP) L.lineXYZ(M.ALL, x, y0 + 0.06, z, x + STEP, y0 + 0.06, z, dimB);
+  }
+  for (let x = X0, ix = 0; x < X1; x += BLOCK, ix++) {
+    for (let z = Z0, iz = 0; z < Z1; z += BLOCK, iz++) {
+      const lean = (ix + iz) % 2;
+      // (in four pieces, short enough to bend)
+      for (let q = 0; q < 4; q++) {
+        const u0 = q / 4;
+        const u1 = (q + 1) / 4;
+        const za = lean ? z + BLOCK * (1 - u0) : z + BLOCK * u0;
+        const zb = lean ? z + BLOCK * (1 - u1) : z + BLOCK * u1;
+        if (Math.max(za, zb) > Z1) continue;
+        L.lineXYZ(M.ALL, x + BLOCK * u0, y0 + 0.06, za, x + BLOCK * u1, y0 + 0.06, zb, dimV);
+      }
+    }
+  }
+  // the fold lines, marked on the sheet as a folding diagram marks them: long dashes where the city creases on the
+  // first lap, dash and dot where it creases on the last
+  marks.forEach((mz, lap) => {
+    const y = y0 + 0.14;
+    const cycle = lap ? 20 : 16;
+    for (let x = X0; x < X1; x += cycle) {
+      const runs = lap ? [[0, 10], [14, 2]] : [[0, 11]];
+      for (const [o, len] of runs) {
+        const xa = x + o;
+        const xb = Math.min(X1, xa + len);
+        L.quad(M.ALL, a.set(xa, y, mz - 0.7), b.set(xb, y, mz - 0.7), c.set(xb, y, mz + 0.7), d.set(xa, y, mz + 0.7), COLORS.white, 0.6);
+      }
+    }
+    for (let x = X0; x < X1; x += STEP) {
+      L.lineXYZ(M.ALL, x, y, mz - 2.2, x + STEP, y, mz - 2.2, dimV);
+      L.lineXYZ(M.ALL, x, y, mz + 2.2, x + STEP, y, mz + 2.2, dimV);
     }
   });
 }

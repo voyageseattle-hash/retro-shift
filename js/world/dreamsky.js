@@ -8,6 +8,7 @@
 
 import * as THREE from '../../vendor/three.js';
 import { COLORS, M } from './shift.js';
+import { paperSky } from '../next/paradox/dream.js';
 
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false };
 
@@ -93,8 +94,9 @@ export function hangSky(world, L, rng) {
   const place = (az, h, dist = D) => new THREE.Vector3(Math.sin(az) * dist, h, Math.cos(az) * dist);
   // the two moons hang to the south, either side of the way home (the start straight runs north, into the fold)
   const yaw0 = Math.atan2(world.main.thx[0], world.main.thz[0]);
-  crescent(250, sets.r.lines, sets.r.fills, place(yaw0 + Math.PI + 0.42, 470), yaw0 + 0.42, TOP);
-  crescent(165, sets.b.lines, sets.b.fills, place(yaw0 + Math.PI - 0.5, 640), yaw0 - 0.5 + Math.PI, TOP);
+  const cut = L.next ? paperSky : { crescent, star }; // (NEXT GEN cuts the same pieces from foil)
+  cut.crescent(250, sets.r.lines, sets.r.fills, place(yaw0 + Math.PI + 0.42, 470), yaw0 + 0.42, TOP);
+  cut.crescent(165, sets.b.lines, sets.b.fills, place(yaw0 + Math.PI - 0.5, 640), yaw0 - 0.5 + Math.PI, TOP);
   // and stars all round
   const n = 30;
   for (let k = 0; k < n; k++) {
@@ -103,7 +105,11 @@ export function hangSky(world, L, rng) {
     const south = Math.abs(((az - yaw0 - Math.PI + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     if (south < 0.85 && rng() < 0.8) continue;
     const S = [sets.r, sets.b, sets.w][k % 3];
-    star(16 + rng() ** 2 * 44, S.lines, S.fills, place(az, 260 + rng() * 900, D * (0.85 + rng() * 0.3)), az + Math.PI, rng() * 0.5, TOP);
+    cut.star(16 + rng() ** 2 * 44, S.lines, S.fills, place(az, 260 + rng() * 900, D * (0.85 + rng() * 0.3)), az + Math.PI, rng() * 0.5, TOP);
+  }
+  if (L.next) {
+    paperSky.build(world, sets);
+    return lens;
   }
   const parts = [];
   for (const S of Object.values(sets)) {
